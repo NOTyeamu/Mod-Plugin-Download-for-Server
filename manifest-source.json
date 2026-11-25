@@ -95,6 +95,13 @@
       "version": "{nightvote}",
       "local": "downloads/NightVote-{nightvote}.jar",
       "description": "Голосование за пропуск ночи через PixelUI"
+    },
+    {
+      "id": "pixelguard",
+      "name": "PixelGuard",
+      "version": "{pixelguard}",
+      "local": "downloads/PixelGuard-{pixelguard}.jar",
+      "description": "Умный автоприват: запросы предметов из сундуков, стройка на время, восстановление после взрывов (PixelUI)"
     }
   ],
   "pluginsRemove": [

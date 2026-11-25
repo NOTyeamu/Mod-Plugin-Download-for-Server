@@ -1,0 +1,72 @@
+package my.yeamu.pixelguard;
+
+import org.bukkit.Material;
+
+import java.util.EnumSet;
+import java.util.Set;
+
+/**
+ * «Насколько блок похож на стройку». По сумме весов в чанке решаем, база это или случайный блок.
+ * 4 — то, что ставят только на базе (сундук, печь, кровать, дверь…),
+ * 2 — строительные блоки (ступени, полублоки, доски, стекло, кирпич, заборы, лестницы…),
+ * 1 — прочие твёрдые блоки, 0 — мусор (земля-песок-гравий, факелы, листва, цветы, строительные леса).
+ */
+final class Weights {
+
+    private Weights() {}
+
+    private static final Set<Material> ZERO = EnumSet.noneOf(Material.class);
+    private static final Set<Material> BASE = EnumSet.noneOf(Material.class);
+
+    static {
+        for (String n : new String[]{"SAND", "RED_SAND", "GRAVEL", "SUSPICIOUS_SAND", "SUSPICIOUS_GRAVEL", "SCAFFOLDING",
+                "TNT", "FIRE", "SOUL_FIRE", "SNOW", "SNOW_BLOCK", "POWDER_SNOW", "COBWEB", "NETHERRACK", "MAGMA_BLOCK",
+                "SHORT_GRASS", "TALL_GRASS", "FERN", "LARGE_FERN", "DEAD_BUSH", "VINE", "LILY_PAD", "SEAGRASS", "KELP",
+                "SUGAR_CANE", "BAMBOO", "CACTUS", "SWEET_BERRY_BUSH", "POINTED_DRIPSTONE", "SCULK_VEIN", "GLOW_LICHEN"}) {
+            add(ZERO, n);
+        }
+        for (String n : new String[]{"CHEST", "TRAPPED_CHEST", "BARREL", "ENDER_CHEST", "FURNACE", "BLAST_FURNACE", "SMOKER",
+                "CRAFTING_TABLE", "CRAFTER", "ANVIL", "CHIPPED_ANVIL", "DAMAGED_ANVIL", "ENCHANTING_TABLE", "BREWING_STAND",
+                "LECTERN", "BOOKSHELF", "CHISELED_BOOKSHELF", "SMITHING_TABLE", "STONECUTTER", "LOOM", "CARTOGRAPHY_TABLE",
+                "FLETCHING_TABLE", "GRINDSTONE", "COMPOSTER", "CAULDRON", "HOPPER", "DISPENSER", "DROPPER", "JUKEBOX",
+                "NOTE_BLOCK", "BEACON", "RESPAWN_ANCHOR", "LODESTONE", "BELL", "CAMPFIRE", "SOUL_CAMPFIRE", "DECORATED_POT",
+                "ARMOR_STAND", "BEEHIVE", "FLOWER_POT"}) {
+            add(BASE, n);
+        }
+    }
+
+    private static void add(Set<Material> set, String name) {
+        Material m = Material.matchMaterial(name);
+        if (m != null) set.add(m);
+    }
+
+    static int of(Material m) {
+        if (m == null || !m.isBlock() || m.isAir()) return 0;
+        if (ZERO.contains(m)) return 0;
+        String n = m.name();
+        if (n.endsWith("_SAPLING") || n.contains("TORCH") || n.endsWith("_LEAVES") || n.endsWith("_TULIP")
+                || n.contains("FLOWER") || n.endsWith("_MUSHROOM") || n.endsWith("CORAL") || n.endsWith("_CORAL_FAN")
+                || n.endsWith("CONCRETE_POWDER") || n.endsWith("_BUTTON") || n.endsWith("_PRESSURE_PLATE")) {
+            return 0;
+        }
+        if (BASE.contains(m) || n.endsWith("_BED") || n.endsWith("_DOOR") || n.endsWith("SHULKER_BOX")
+                || n.endsWith("_BANNER") || n.endsWith("COPPER_CHEST")) {
+            return 4;
+        }
+        if (n.endsWith("_STAIRS") || n.endsWith("_SLAB") || n.contains("GLASS") || n.endsWith("_PLANKS")
+                || n.contains("BRICK") || n.endsWith("_CONCRETE") || n.contains("TERRACOTTA") || n.endsWith("_WOOL")
+                || n.endsWith("_FENCE") || n.endsWith("_FENCE_GATE") || n.endsWith("_WALL") || n.endsWith("_TRAPDOOR")
+                || n.equals("LADDER") || n.contains("LANTERN") || n.startsWith("POLISHED_") || n.contains("TILES")
+                || n.contains("QUARTZ") || n.startsWith("STRIPPED_") || n.endsWith("_SIGN") || n.contains("COPPER")
+                || n.startsWith("SMOOTH_") || n.startsWith("CUT_") || n.startsWith("CHISELED_") || n.endsWith("_CARPET")
+                || n.endsWith("RAIL") || n.equals("DIRT_PATH") || n.equals("IRON_BARS") || n.equals("CHAIN")
+                || n.contains("PRISMARINE") || n.endsWith("_LOG") || n.endsWith("_WOOD") || n.equals("GLOWSTONE")
+                || n.equals("SEA_LANTERN") || n.equals("FARMLAND") || n.endsWith("_BLOCK") && !n.equals("GRASS_BLOCK")) {
+            return 2;
+        }
+        if (m.isSolid() || n.equals("WHEAT") || n.equals("CARROTS") || n.equals("POTATOES") || n.equals("BEETROOTS")) {
+            return 1;
+        }
+        return 0;
+    }
+}

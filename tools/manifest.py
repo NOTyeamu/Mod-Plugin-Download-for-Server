@@ -69,6 +69,7 @@ def subst_all():
         "modsync": modsync_version(), "pixelui": modsync_version(PIXELUI_PROPS),
         "skyicon": modsync_version(SKYICON_PROPS),
         "nightvote": gradle_kts_version("plugin/NightVote"),
+        "pixelguard": gradle_kts_version("plugin/PixelGuard"),
         "modgate": gradle_kts_version("plugin/ModGate"),
         "pixelui_paper": gradle_kts_version("plugin/PixelUI"),
         "pluginsync": gradle_kts_version("plugin/PluginSync"),

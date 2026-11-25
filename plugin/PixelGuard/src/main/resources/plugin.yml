@@ -1,0 +1,23 @@
+name: PixelGuard
+version: '${version}'
+main: my.yeamu.pixelguard.PixelGuardPlugin
+api-version: '1.21'
+author: yeamu
+description: Умный автоприват построек, запросы предметов из сундуков и восстановление после взрывов (интерфейс PixelUI).
+website: https://yeamu.my.id
+depend: [PixelUI]
+commands:
+  guard:
+    description: Меню территории PixelGuard
+    usage: /guard [border|requests|build <мин>|trust <ник>|untrust <ник>|unclaim|info|reload]
+    aliases: [zone, pg, territory]
+permissions:
+  pixelguard.use:
+    description: Автоприват, запросы доступа, меню
+    default: true
+  pixelguard.bypass:
+    description: Игнорировать чужие территории (для админов)
+    default: op
+  pixelguard.admin:
+    description: Перезагрузка конфига и снятие чужого привата
+    default: op
