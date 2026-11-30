@@ -1,6 +1,6 @@
 {
-  "version": 13,
-  "generated": "2026-11-30T18:25:36Z",
+  "version": 14,
+  "generated": "2026-11-30T18:49:27Z",
   "format": 1,
   "minecraft": "1.21.11",
   "modsync": {
@@ -21,11 +21,11 @@
     {
       "id": "pixelui",
       "name": "PixelUI",
-      "version": "1.1.5",
-      "file": "PixelUI-1.1.5.jar",
-      "url": "https://yeamu.my.id/downloads/PixelUI-1.1.5.jar",
-      "sha256": "8a87a871bb1c71cb0a2ea356789e3a3c0624a0fefe814cee52ba8b6c61eb6982",
-      "size": 92104,
+      "version": "1.2.0",
+      "file": "PixelUI-1.2.0.jar",
+      "url": "https://yeamu.my.id/downloads/PixelUI-1.2.0.jar",
+      "sha256": "8c624cf18f44a019d775e75ca372e1cee91b5f1009103447a148607c7da2762b",
+      "size": 97355,
       "description": "Кастомные пиксельные уведомления, плашки и меню"
     },
     {
@@ -86,5 +86,5 @@
     }
   ],
   "optional": [],
-  "modsHash": "ebd6d38ea4602d6fe2631ad4334c1bc3938008f44e02f7f42d7247be03cd9fea"
+  "modsHash": "78609f1481d251baacdccc37463014791f568003501e06a56c66711d34fbbb8f"
 }

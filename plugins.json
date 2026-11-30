@@ -1,6 +1,6 @@
 {
-  "version": 11,
-  "generated": "2026-11-30T18:25:36Z",
+  "version": 12,
+  "generated": "2026-11-30T18:49:27Z",
   "format": 1,
   "minecraft": "1.21.11",
   "plugins": [
@@ -17,11 +17,11 @@
     {
       "id": "pixelui-paper",
       "name": "PixelUI",
-      "version": "1.1.4",
-      "file": "PixelUI-Paper-1.1.4.jar",
-      "url": "https://yeamu.my.id/downloads/PixelUI-Paper-1.1.4.jar",
-      "sha256": "330c50c27d54bbaceb0e5ece523419371f34cfda361b496cfe15d0cd61e7b2c3",
-      "size": 81241,
+      "version": "1.2.0",
+      "file": "PixelUI-Paper-1.2.0.jar",
+      "url": "https://yeamu.my.id/downloads/PixelUI-Paper-1.2.0.jar",
+      "sha256": "c6f9b61cf0f57fdc55ff87d24783cf37c7f59d36d6ccb8eab98d89b4eda60f9e",
+      "size": 86291,
       "description": "Серверная часть пиксельного GUI"
     },
     {
@@ -57,11 +57,11 @@
     {
       "id": "pixelguard",
       "name": "PixelGuard",
-      "version": "1.1.0",
-      "file": "PixelGuard-1.1.0.jar",
-      "url": "https://yeamu.my.id/downloads/PixelGuard-1.1.0.jar",
-      "sha256": "c999acf76b08d0237bf856ee95b52c5a891cdc116f66a50099b094b9cbb97008",
-      "size": 113705,
+      "version": "1.1.1",
+      "file": "PixelGuard-1.1.1.jar",
+      "url": "https://yeamu.my.id/downloads/PixelGuard-1.1.1.jar",
+      "sha256": "3551ad5b674b4d905b206dee1ab6a0eff7f8ed06fbc1208e1dae63fef52d5a99",
+      "size": 135202,
       "description": "Умный автоприват: запросы предметов из сундуков, стройка на время, восстановление после взрывов (PixelUI)"
     }
   ],
