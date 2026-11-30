@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "pixelchest",
+  "version": "${version}",
+  "name": "PixelChest",
+  "description": "Пиксельное меню сбоку окна чужого сундука на сервере с PixelGuard: выбрать предметы и попросить их у владельца, забрать разрешённое. Сам сундук не меняется.",
+  "authors": [
+    "yeamu"
+  ],
+  "contact": {
+    "homepage": "https://yeamu.my.id",
+    "sources": "https://github.com/NOTyeamu/Mod-Plugin-Download-for-Server"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "my.yeamu.pixelchest.PixelChestClient"
+    ]
+  },
+  "mixins": [
+    "pixelchest.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
