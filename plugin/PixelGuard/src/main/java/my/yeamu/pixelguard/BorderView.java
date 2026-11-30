@@ -6,9 +6,8 @@ import my.yeamu.pixelui.paper.api.PixelNotification;
 import my.yeamu.pixelui.paper.api.PixelPosition;
 import my.yeamu.pixelui.paper.api.PixelTheme;
 import org.bukkit.Bukkit;
-import org.bukkit.Color;
 import org.bukkit.Location;
-import org.bukkit.Particle;
+import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -16,18 +15,22 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Всё «видимое»: плашка при входе/выходе с территории, аккуратная граница из частиц
- * (только по краю, повторяет рельеф, видна только этому игроку) и подсказки при запрете.
+ * Всё «видимое»: плашка при входе/выходе с территории, пиксельная граница (только по краю,
+ * повторяет рельеф, видна только этому игроку) и подсказки при запрете.
+ * Пока игрок не вошёл в аккаунт (PixelAuth), ничего не показываем — окно входа важнее.
  */
 final class BorderView implements Listener {
 
@@ -38,9 +41,15 @@ final class BorderView implements Listener {
     private final Map<UUID, String> lastChunk = new HashMap<>();
     private final Map<UUID, Long> lastDenyBar = new HashMap<>();
     private final Map<UUID, Long> lastDenyNote = new HashMap<>();
+    private final PixelBorder pixels;
 
     BorderView(PixelGuardPlugin plugin) {
         this.plugin = plugin;
+        this.pixels = new PixelBorder(plugin);
+    }
+
+    PixelBorder pixels() {
+        return pixels;
     }
 
     void start() {
@@ -61,6 +70,7 @@ final class BorderView implements Listener {
     // ------------------------------------------------------------------ подсказки
 
     void denied(Player p, UUID owner) {
+        if (!AuthHook.authed(p)) return;
         long now = System.currentTimeMillis();
         UUID id = p.getUniqueId();
         String name = Claims.name(owner);
@@ -121,9 +131,16 @@ final class BorderView implements Listener {
         lastChunk.remove(id);
         lastDenyBar.remove(id);
         lastDenyNote.remove(id);
+        pixels.clear(e.getPlayer());
+    }
+
+    @EventHandler
+    public void onWorld(PlayerChangedWorldEvent e) {
+        pixels.clear(e.getPlayer());
     }
 
     private void changed(Player p, Location to) {
+        if (to == null || to.getWorld() == null || !AuthHook.authed(p)) return;
         String k = Claims.key(to);
         String prevKey = lastChunk.put(p.getUniqueId(), k);
         UUID before = prevKey == null ? null : plugin.claims().ownerOf(prevKey);
@@ -162,34 +179,42 @@ final class BorderView implements Listener {
         if (after != null && sec > 0) show(p, sec);
     }
 
-    // ------------------------------------------------------------------ граница из частиц
-
-    private Color color(String key, String def) {
-        try {
-            return Color.fromRGB(Integer.parseInt(plugin.getConfig().getString("border." + key, def), 16) & 0xFFFFFF);
-        } catch (Exception e) {
-            return Color.fromRGB(Integer.parseInt(def, 16));
-        }
-    }
+    // ------------------------------------------------------------------ пиксельная граница
 
     private void draw() {
         long now = System.currentTimeMillis();
         int radius = Math.max(8, Math.min(64, plugin.getConfig().getInt("border.radius", 28)));
-        Color own = color("color-own", "55FF55");
-        Color foreign = color("color-foreign", "FF5555");
-        Color access = color("color-access", "FFD24A");
+        PixelBorder.Palette own = pixels.palette("own", Material.LIME_CONCRETE, Material.GREEN_CONCRETE);
+        PixelBorder.Palette foreign = pixels.palette("foreign", Material.RED_CONCRETE, Material.BLACK_CONCRETE);
+        PixelBorder.Palette access = pixels.palette("access", Material.YELLOW_CONCRETE, Material.ORANGE_CONCRETE);
+        PixelBorder.Palette select = pixels.palette("select", Material.LIGHT_BLUE_CONCRETE, Material.WHITE_CONCRETE);
         for (Player p : Bukkit.getOnlinePlayers()) {
-            boolean always = plugin.claims().alwaysBorder(p.getUniqueId());
-            Long until = showUntil.get(p.getUniqueId());
-            if (!always && (until == null || until < now)) {
-                if (until != null) showUntil.remove(p.getUniqueId());
-                continue;
+            List<PixelBorder.Seg> segs = new ArrayList<>();
+            if (AuthHook.authed(p)) {
+                boolean always = plugin.claims().alwaysBorder(p.getUniqueId());
+                Long until = showUntil.get(p.getUniqueId());
+                if (until != null && until < now) {
+                    showUntil.remove(p.getUniqueId());
+                    until = null;
+                }
+                if (always || until != null) collectClaims(p, radius, own, foreign, access, segs);
+                int[] rect = plugin.selection().previewRect(p);
+                if (rect != null) {
+                    World w = p.getWorld();
+                    int x1 = rect[0] << 4, z1 = rect[1] << 4, x2 = (rect[2] + 1) << 4, z2 = (rect[3] + 1) << 4;
+                    int big = Math.max(radius, 48);
+                    edge(p, w, x1, z1, 1, 0, x2 - x1, select, big, segs);
+                    edge(p, w, x1, z2, 1, 0, x2 - x1, select, big, segs);
+                    edge(p, w, x1, z1, 0, 1, z2 - z1, select, big, segs);
+                    edge(p, w, x2, z1, 0, 1, z2 - z1, select, big, segs);
+                }
             }
-            drawFor(p, radius, own, foreign, access);
+            pixels.render(p, segs);
         }
     }
 
-    private void drawFor(Player p, int radius, Color own, Color foreign, Color access) {
+    private void collectClaims(Player p, int radius, PixelBorder.Palette own, PixelBorder.Palette foreign,
+                               PixelBorder.Palette access, List<PixelBorder.Seg> out) {
         Location l = p.getLocation();
         World w = l.getWorld();
         int pcx = l.getBlockX() >> 4, pcz = l.getBlockZ() >> 4;
@@ -198,33 +223,38 @@ final class BorderView implements Listener {
             for (int cz = pcz - r; cz <= pcz + r; cz++) {
                 UUID o = plugin.claims().ownerOf(Claims.key(w, cx, cz));
                 if (o == null) continue;
-                Color c = o.equals(p.getUniqueId()) ? own : plugin.claims().hasAccess(p, o) ? access : foreign;
-                Particle.DustOptions dust = new Particle.DustOptions(c, 1.1f);
+                PixelBorder.Palette c = o.equals(p.getUniqueId()) ? own : plugin.claims().hasAccess(p, o) ? access : foreign;
                 int x0 = cx << 4, z0 = cz << 4;
                 // Рисуем только те стороны, за которыми уже не эта территория
-                if (!o.equals(plugin.claims().ownerOf(Claims.key(w, cx, cz - 1)))) edge(p, w, x0, z0, 1, 0, dust, radius);
-                if (!o.equals(plugin.claims().ownerOf(Claims.key(w, cx, cz + 1)))) edge(p, w, x0, z0 + 16, 1, 0, dust, radius);
-                if (!o.equals(plugin.claims().ownerOf(Claims.key(w, cx - 1, cz)))) edge(p, w, x0, z0, 0, 1, dust, radius);
-                if (!o.equals(plugin.claims().ownerOf(Claims.key(w, cx + 1, cz)))) edge(p, w, x0 + 16, z0, 0, 1, dust, radius);
+                if (!o.equals(plugin.claims().ownerOf(Claims.key(w, cx, cz - 1)))) edge(p, w, x0, z0, 1, 0, 16, c, radius, out);
+                if (!o.equals(plugin.claims().ownerOf(Claims.key(w, cx, cz + 1)))) edge(p, w, x0, z0 + 16, 1, 0, 16, c, radius, out);
+                if (!o.equals(plugin.claims().ownerOf(Claims.key(w, cx - 1, cz)))) edge(p, w, x0, z0, 0, 1, 16, c, radius, out);
+                if (!o.equals(plugin.claims().ownerOf(Claims.key(w, cx + 1, cz)))) edge(p, w, x0 + 16, z0, 0, 1, 16, c, radius, out);
             }
         }
     }
 
-    /** Линия длиной 16 блоков по краю чанка, частицы «ложатся» на поверхность рядом с игроком. */
-    private void edge(Player p, World w, int x, int z, int dx, int dz, Particle.DustOptions dust, int radius) {
+    /**
+     * Линия по границе (x, z) длиной len блоков в направлении (dx, dz): по полоске на каждый блок,
+     * полоска ложится на поверхность (выше из двух соседних блоков по обе стороны границы).
+     */
+    private void edge(Player p, World w, int x, int z, int dx, int dz, int len, PixelBorder.Palette pal, int radius,
+                      List<PixelBorder.Seg> out) {
         Location pl = p.getLocation();
         int py = pl.getBlockY();
         double r2 = (double) radius * radius;
-        for (double t = 0; t <= 16; t += 0.5) {
-            double fx = x + dx * t, fz = z + dz * t;
-            double ddx = fx - pl.getX(), ddz = fz - pl.getZ();
+        for (int t = 0; t < len; t++) {
+            int bx = x + dx * t, bz = z + dz * t;
+            double cx = bx + (dx == 1 ? 0.5 : 0), cz = bz + (dz == 1 ? 0.5 : 0);
+            double ddx = cx - pl.getX(), ddz = cz - pl.getZ();
             if (ddx * ddx + ddz * ddz > r2) continue;
-            int bx = (int) Math.floor(fx);
-            int bz = (int) Math.floor(fz);
-            int y = surface(w, bx, bz, py);
+            if (!w.isChunkLoaded(bx >> 4, bz >> 4)) continue;
+            // Блоки по обе стороны границы: (bx, bz) и (bx-1, bz) для линии вдоль Z, (bx, bz-1) — вдоль X
+            int y1 = surface(w, bx, bz, py);
+            int y2 = dx == 1 ? surface(w, bx, bz - 1, py) : surface(w, bx - 1, bz, py);
+            int y = Math.max(y1, y2);
             if (y == Integer.MIN_VALUE) continue;
-            p.spawnParticle(Particle.DUST, fx, y + 0.15, fz, 1, 0, 0, 0, 0, dust);
-            if (((int) (t * 2)) % 4 == 0) p.spawnParticle(Particle.DUST, fx, y + 1.0, fz, 1, 0, 0.25, 0, 0, dust);
+            out.add(new PixelBorder.Seg(bx, y, bz, dx == 1, pal.at(bx, bz)));
         }
     }
 
@@ -238,5 +268,4 @@ final class BorderView implements Listener {
         }
         return Integer.MIN_VALUE;
     }
-
 }
