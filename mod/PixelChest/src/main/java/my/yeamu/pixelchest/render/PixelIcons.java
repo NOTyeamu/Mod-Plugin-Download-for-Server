@@ -125,10 +125,24 @@ public final class PixelIcons {
                 "kwwwwwwk",
                 "kswwwwsk",
                 ".kkkkkk."});
-        // ещё ~150 иконок: интерфейс, предметы, блоки, мобы, природа
-        PixelIconsSet.registerAll();
-        // и ещё ~100: мечи, штаны, броня, инструменты, еда, блоки, мобы
-        PixelIconsSet2.registerAll();
+        register("mail", new String[]{
+                "........",
+                "kkkkkkkk",
+                "kwkwwkwk",
+                "kwwkkwwk",
+                "kwwwwwwk",
+                "kwwwwwwk",
+                "kkkkkkkk",
+                "........"});
+        register("lock", new String[]{
+                "..kkkk..",
+                ".kh..hk.",
+                ".k....k.",
+                "kkkkkkkk",
+                "kyyyyyyk",
+                "kyyokyyk",
+                "kyyyyyyk",
+                "kkkkkkkk"});
     }
 
     private PixelIcons() {}
