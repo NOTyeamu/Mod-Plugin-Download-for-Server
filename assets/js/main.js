@@ -512,8 +512,16 @@
     // Яркая пиксельная коробка, цвет зависит от имени мода
     return pixelIcon("box", Math.floor(rng(seed)() * 360));
   }
-  // Пиксельные иконки известных модов (assets/img/mods/<id>.svg). Можно также указать "icon" в манифесте.
-  const MOD_ICONS = { "modsync": "assets/img/mods/modsync.svg", "fabric-api": "assets/img/mods/fabric-api.svg", "pixelui": "assets/img/mods/pixelui.svg" };
+  // Пиксельные иконки модов (assets/img/mods/<id>.svg). Можно также указать "icon" в манифесте.
+  // ПРАВИЛО: у каждого мода своя иконка. Добавили мод в manifest-source.json — нарисуйте assets/img/mods/<id>.svg
+  // (16×16, crispEdges, контур #141418) и впишите сюда. Коробка-заглушка — только на крайний случай.
+  const MOD_ICONS = {
+    "modsync": "assets/img/mods/modsync.svg",
+    "fabric-api": "assets/img/mods/fabric-api.svg",
+    "pixelui": "assets/img/mods/pixelui.svg",
+    "skyicon": "assets/img/mods/skyicon.svg",
+    "pixelchest": "assets/img/mods/pixelchest.svg",
+  };
   function modIcon(mod) {
     const src = mod.icon || MOD_ICONS[mod.id];
     if (!src) return itemIcon(hashStr(mod.id || mod.name));
