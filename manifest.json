@@ -1,6 +1,6 @@
 {
-  "version": 12,
-  "generated": "2026-11-09T17:09:02Z",
+  "version": 13,
+  "generated": "2026-11-30T18:25:36Z",
   "format": 1,
   "minecraft": "1.21.11",
   "modsync": {
@@ -14,7 +14,7 @@
       "version": "1.1.2",
       "file": "ModSync-1.1.2.jar",
       "url": "https://yeamu.my.id/downloads/ModSync-1.1.2.jar",
-      "sha256": "d5f33e752ed3a32278671e80837fe9b0da4df4bfa807786f18170c8bbacd3618",
+      "sha256": "e27c860d5448b7578b25460184f19fcea989abfefc744bb23cc1e952bbc7fb0a",
       "size": 80064,
       "description": "Автообновление модов сервера"
     },
@@ -24,7 +24,7 @@
       "version": "1.1.5",
       "file": "PixelUI-1.1.5.jar",
       "url": "https://yeamu.my.id/downloads/PixelUI-1.1.5.jar",
-      "sha256": "c52072bc6aa2d36661cc3d632fc152cd6f49e92020ddf22618ba92c31f08bfcf",
+      "sha256": "8a87a871bb1c71cb0a2ea356789e3a3c0624a0fefe814cee52ba8b6c61eb6982",
       "size": 92104,
       "description": "Кастомные пиксельные уведомления, плашки и меню"
     },
@@ -34,9 +34,19 @@
       "version": "1.0.0",
       "file": "SkyIcon-1.0.0.jar",
       "url": "https://yeamu.my.id/downloads/SkyIcon-1.0.0.jar",
-      "sha256": "bd7936648ae1e8cd9943bb50f1ddab7cb8adbb41c62ac20d02c91fe9283d98ab",
+      "sha256": "e58828cedb921957f8c2453002fb58cc00e028acb20c17b87e3ed31f1726bc97",
       "size": 10620,
       "description": "Пиксельное солнце или луна вверху экрана при смене дня и ночи"
+    },
+    {
+      "id": "pixelchest",
+      "name": "PixelChest",
+      "version": "1.0.0",
+      "file": "PixelChest-1.0.0.jar",
+      "url": "https://yeamu.my.id/downloads/PixelChest-1.0.0.jar",
+      "sha256": "4969a7d83fbf7b97c843724e3ab72c0554bc7f289c61b6056339aeb2fc69c421",
+      "size": 25632,
+      "description": "Меню сбоку окна чужого сундука: попросить предметы у владельца (для PixelGuard)"
     },
     {
       "id": "fabric-api",
@@ -76,5 +86,5 @@
     }
   ],
   "optional": [],
-  "modsHash": "0d1a1194a3525397cd62f49b3c9acb990e62a0c5a70fb7d743129c99f32c30a5"
+  "modsHash": "ebd6d38ea4602d6fe2631ad4334c1bc3938008f44e02f7f42d7247be03cd9fea"
 }

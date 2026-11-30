@@ -1,6 +1,6 @@
 {
-  "version": 10,
-  "generated": "2026-11-09T17:09:02Z",
+  "version": 11,
+  "generated": "2026-11-30T18:25:36Z",
   "format": 1,
   "minecraft": "1.21.11",
   "plugins": [
@@ -53,6 +53,16 @@
       "sha256": "703fb5ee9d2d602c63cfe3e4a23cdadcacd63b79b027c55e2cf595f968610d24",
       "size": 20377,
       "description": "Голосование за пропуск ночи через PixelUI"
+    },
+    {
+      "id": "pixelguard",
+      "name": "PixelGuard",
+      "version": "1.1.0",
+      "file": "PixelGuard-1.1.0.jar",
+      "url": "https://yeamu.my.id/downloads/PixelGuard-1.1.0.jar",
+      "sha256": "c999acf76b08d0237bf856ee95b52c5a891cdc116f66a50099b094b9cbb97008",
+      "size": 113705,
+      "description": "Умный автоприват: запросы предметов из сундуков, стройка на время, восстановление после взрывов (PixelUI)"
     }
   ],
   "remove": [
