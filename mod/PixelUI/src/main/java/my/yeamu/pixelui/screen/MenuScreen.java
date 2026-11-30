@@ -1,5 +1,6 @@
 package my.yeamu.pixelui.screen;
 
+import my.yeamu.pixelui.api.ItemRow;
 import my.yeamu.pixelui.api.Menu;
 import my.yeamu.pixelui.api.Theme;
 import my.yeamu.pixelui.render.Pixel;
@@ -31,6 +32,7 @@ public class MenuScreen extends Screen {
     private final List<Menu.Button> widgetButtons = new ArrayList<>();
     private List<OrderedText> lines = List.of();
     private List<OrderedText> title = List.of();
+    private List<ItemRow> items = List.of();
     /** true — не сообщать о закрытии (закрыли кнопкой, сервером или заменили новым меню). */
     private boolean silent;
     private int px, py, pw, ph;
@@ -75,14 +77,17 @@ public class MenuScreen extends Screen {
         int cols = Math.min(menu.columns, Math.max(1, menu.buttons.size()));
         int rows = (menu.buttons.size() + cols - 1) / cols;
         int header = Math.max(24, 8 + title.size() * 10 + 6);
-        int body = lines.isEmpty() ? 0 : 6 + lines.size() * 10;
+        items = menu.items;
+        int body = body();
         ph = header + body + 8 + rows * 24 + 4;
-        // Слишком высокое меню урезаем по тексту
-        while (ph > height - 12 && !lines.isEmpty()) {
-            lines = lines.subList(0, lines.size() - 1);
-            body = lines.isEmpty() ? 0 : 6 + lines.size() * 10;
+        // Слишком высокое меню урезаем: сначала предметы, потом текст
+        while (ph > height - 12 && (!lines.isEmpty() || items.size() > 1)) {
+            if (items.size() > 1) items = items.subList(0, items.size() - 1);
+            else lines = lines.subList(0, lines.size() - 1);
+            body = body();
             ph = header + body + 8 + rows * 24 + 4;
         }
+        for (ItemRow r : items) pw = Math.max(pw, Math.min(r.width(textRenderer) + 20, width - 16));
         px = (width - pw) / 2;
         py = (height - ph) / 2;
 
@@ -104,6 +109,12 @@ public class MenuScreen extends Screen {
             widgets.add(w);
             widgetButtons.add(b);
         }
+    }
+
+    private int body() {
+        int b = lines.isEmpty() ? 0 : 6 + lines.size() * 10;
+        if (!items.isEmpty()) b += (lines.isEmpty() ? 6 : 3) + items.size() * ItemRow.HEIGHT;
+        return b;
     }
 
     private void click(Menu.Button b) {
@@ -150,6 +161,14 @@ public class MenuScreen extends Screen {
         for (OrderedText line : lines) {
             c.drawText(textRenderer, line, px + 10, ly, Pixel.alpha(th.text(), a), th.shadow());
             ly += 10;
+        }
+        if (!items.isEmpty()) {
+            ly += lines.isEmpty() ? 0 : 3;
+            for (ItemRow r : items) {
+                c.fill(px + 9, ly - 1, px + 27, ly + 17, Pixel.alpha(th.dark(), a * 0.8f));
+                r.draw(c, textRenderer, px + 10, ly, th.title(), Pixel.mix(th.text(), 0xFF808080, 0.4f), th.shadow(), a);
+                ly += ItemRow.HEIGHT;
+            }
         }
 
         for (int i = 0; i < widgets.size(); i++) {
