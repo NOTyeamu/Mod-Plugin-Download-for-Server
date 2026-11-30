@@ -1,5 +1,6 @@
 package my.yeamu.pixelui.hud;
 
+import my.yeamu.pixelui.api.ItemRow;
 import my.yeamu.pixelui.api.Position;
 import my.yeamu.pixelui.api.Prompt;
 import my.yeamu.pixelui.api.PromptAnswer;
@@ -219,11 +220,14 @@ public final class PromptHud {
             }
         }
         if (lines.size() > 5) lines = new ArrayList<>(lines.subList(0, 5));
+        List<ItemRow> items = p.items;
         int content = keysW;
         for (OrderedText o : q) content = Math.max(content, tr.getWidth(o));
         for (OrderedText o : lines) content = Math.max(content, tr.getWidth(o));
-        int w = p.width > 0 ? p.width : Math.max(170, Math.min(textX + content + 9, maxW));
-        int textH = q.size() * 10 + (!q.isEmpty() && !lines.isEmpty() ? 2 : 0) + lines.size() * 10;
+        for (ItemRow r : items) content = Math.max(content, r.width(tr));
+        int w = p.width > 0 ? p.width : Math.max(170, Math.min(textX + content + 9, Math.max(maxW, 360)));
+        int itemsH = items.isEmpty() ? 0 : 3 + items.size() * ItemRow.HEIGHT;
+        int textH = q.size() * 10 + (!q.isEmpty() && !lines.isEmpty() ? 2 : 0) + lines.size() * 10 + itemsH;
         int h = 7 + textH + 6 + 18 + 7 + (p.timerBar && p.timeoutMs > 0 ? 5 : 0);
 
         // --- позиция (верх — под плашками PixelHud)
@@ -263,6 +267,15 @@ public final class PromptHud {
         for (OrderedText line : lines) {
             c.drawText(tr, line, x + textX, ty, Pixel.alpha(th.text(), a), th.shadow());
             ty += 10;
+        }
+        if (!items.isEmpty()) {
+            ty += 2;
+            for (ItemRow r : items) {
+                // Светлая «ячейка» под картинкой, как слот инвентаря
+                c.fill(x + textX - 1, ty - 1, x + textX + 17, ty + 17, Pixel.alpha(th.dark(), a * 0.8f));
+                r.draw(c, tr, x + textX, ty, th.title(), Pixel.mix(th.text(), 0xFF808080, 0.4f), th.shadow(), a);
+                ty += ItemRow.HEIGHT;
+            }
         }
 
         // --- разделитель и клавиши
