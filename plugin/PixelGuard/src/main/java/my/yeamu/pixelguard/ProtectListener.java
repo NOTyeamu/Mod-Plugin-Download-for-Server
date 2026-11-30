@@ -128,6 +128,14 @@ final class ProtectListener implements Listener {
         Block b = e.getClickedBlock();
         if (b == null) return;
         Player p = e.getPlayer();
+        // Не вошёл в аккаунт — PixelAuth уже всё запретил; своё окно поверх окна входа не открываем
+        if (!AuthHook.authed(p)) {
+            e.setUseInteractedBlock(Event.Result.DENY);
+            e.setCancelled(true);
+            return;
+        }
+        // Режим выделения: клики — это точки, а не действия
+        if (plugin.selection().active(p)) return;
         UUID owner = claims().ownerAt(b);
         if (owner == null || claims().hasAccess(p, owner)) return;
 
