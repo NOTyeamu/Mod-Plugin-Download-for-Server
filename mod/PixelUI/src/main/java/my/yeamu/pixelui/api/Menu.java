@@ -41,6 +41,8 @@ public final class Menu {
     public final boolean closeable;
     public final List<String> lines;
     public final List<Button> buttons;
+    /** Предметы списком под строками текста. */
+    public final List<ItemRow> items;
 
     private Menu(Builder b) {
         this.id = b.id;
@@ -52,6 +54,7 @@ public final class Menu {
         this.closeable = b.closeable;
         this.lines = Collections.unmodifiableList(new ArrayList<>(b.lines));
         this.buttons = Collections.unmodifiableList(new ArrayList<>(b.buttons));
+        this.items = List.copyOf(b.items);
     }
 
     public static Builder builder(String id) {
@@ -74,6 +77,7 @@ public final class Menu {
         if (o.has("lines") && o.get("lines").isJsonArray()) {
             for (JsonElement e : o.getAsJsonArray("lines")) b.line(e.getAsString());
         }
+        if (o.has("items")) for (ItemRow r : ItemRow.listFromJson(o.get("items"))) b.item(r);
         if (o.has("buttons") && o.get("buttons").isJsonArray()) {
             JsonArray arr = o.getAsJsonArray("buttons");
             for (JsonElement e : arr) {
@@ -100,6 +104,7 @@ public final class Menu {
         private boolean closeable = true;
         private final List<String> lines = new ArrayList<>();
         private final List<Button> buttons = new ArrayList<>();
+        private final List<ItemRow> items = new ArrayList<>();
 
         private Builder(String id) { this.id = id == null ? "menu" : id; }
 
@@ -111,6 +116,8 @@ public final class Menu {
         /** false — меню нельзя закрыть на Esc, только кнопкой. */
         public Builder closeable(boolean v) { closeable = v; return this; }
         public Builder line(String v) { if (lines.size() < 30) lines.add(v == null ? "" : v); return this; }
+        /** Строка-предмет под текстом (до 12). */
+        public Builder item(ItemRow v) { if (v != null && items.size() < 12) items.add(v); return this; }
         public Builder button(Button v) { if (buttons.size() < 18) buttons.add(v); return this; }
         public Builder button(String id, String label) { return button(Button.of(id, label)); }
 
