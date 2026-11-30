@@ -234,7 +234,7 @@ public final class Claims {
         if (!plugin.enabledWorld(w)) return 0;
         int claimScore = plugin.getConfig().getInt("auto-claim.claim-score", 30);
         int expandScore = plugin.getConfig().getInt("auto-claim.expand-score", 4);
-        int max = plugin.getConfig().getInt("auto-claim.max-chunks", 400);
+        int max = plugin.maxChunks();
         String k = key(w, cx, cz);
         if (owners.containsKey(k)) return 0;
         boolean adj = adjacentOwn(id, w, cx, cz);
@@ -242,7 +242,7 @@ public final class Claims {
         if (score(k, id) < need) return 0;
         if (!adj && nearForeign(id, w, cx, cz)) return 0;
         if (chunksOf(id).size() >= max) {
-            if (notify != null) plugin.send(notify, plugin.msg("limit", "&cДостигнут лимит территории ({max} чанков)."), "max", max);
+            if (notify != null) plugin.send(notify, plugin.msg("limit", "&cДостигнут лимит территории ({max} чанков)."), "max", plugin.maxChunksText());
             return 0;
         }
         boolean fresh = chunksOf(id).isEmpty() || !adj;
@@ -265,6 +265,50 @@ public final class Claims {
                 }
         }
         if (notify != null) plugin.border().onClaimed(notify, fresh, added, chunksOf(id).size());
+        return added;
+    }
+
+    // ------------------------------------------------------------------ ручной приват (выделение, найденная постройка)
+
+    /** Сколько чанков из списка ещё свободны. */
+    int countFree(World w, Collection<int[]> chunks) {
+        int n = 0;
+        for (int[] c : chunks) if (!owners.containsKey(key(w, c[0], c[1]))) n++;
+        return n;
+    }
+
+    /** Можно ли занять эти чанки. null — можно, иначе текст причины для игрока. */
+    String checkManual(UUID id, World w, Collection<int[]> chunks) {
+        if (!plugin.enabledWorld(w)) return "&cВ этом мире приват выключен.";
+        int fresh = 0;
+        for (int[] c : chunks) {
+            UUID o = owners.get(key(w, c[0], c[1]));
+            if (o == null) {
+                fresh++;
+                if (nearForeign(id, w, c[0], c[1])) {
+                    return "&cСлишком близко к чужой территории &8(auto-claim.gap-chunks)&c. Выделите чуть дальше.";
+                }
+            } else if (!o.equals(id)) {
+                return "&cВыделение задевает территорию &f" + name(o) + "&c.";
+            }
+        }
+        if (fresh == 0) return "&7Всё выделенное уже ваше.";
+        int max = plugin.maxChunks();
+        if ((long) chunksOf(id).size() + fresh > max) {
+            return "&cНе хватает лимита: у вас &f" + chunksOf(id).size() + "&c, надо ещё &f" + fresh + "&c, максимум &f" + max + "&c.";
+        }
+        return null;
+    }
+
+    /** Занять свободные чанки из списка (после checkManual). Возвращает число новых. */
+    int claimManual(UUID id, World w, Collection<int[]> chunks) {
+        int added = 0;
+        for (int[] c : chunks) {
+            String k = key(w, c[0], c[1]);
+            if (owners.containsKey(k)) continue;
+            claim(k, id);
+            added++;
+        }
         return added;
     }
 
