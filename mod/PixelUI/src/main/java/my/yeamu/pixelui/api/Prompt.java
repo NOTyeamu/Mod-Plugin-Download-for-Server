@@ -2,6 +2,9 @@ package my.yeamu.pixelui.api;
 
 import com.google.gson.JsonObject;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Вопрос-плашка: «Принять приглашение в клан?  [Y] Да   [N] Нет».
  * Игрок отвечает клавишами (по умолчанию Y и N) прямо в игре, без открытия экрана.
@@ -35,6 +38,8 @@ public final class Prompt {
     /** Ширина 0 — автоматически. */
     public final int width;
     public final String sound;
+    /** Предметы списком под текстом. */
+    public final List<ItemRow> items;
 
     private Prompt(Builder b) {
         id = b.id == null || b.id.isBlank() ? "prompt" : b.id;
@@ -54,6 +59,7 @@ public final class Prompt {
         timerBar = b.timerBar;
         width = b.width <= 0 ? 0 : Math.max(160, Math.min(b.width, 360));
         sound = b.sound;
+        items = List.copyOf(b.items);
     }
 
     private static char key(char c, char def) {
@@ -82,6 +88,7 @@ public final class Prompt {
         if (o.has("timerBar")) b.timerBar(o.get("timerBar").getAsBoolean());
         if (o.has("width")) b.width(o.get("width").getAsInt());
         if (o.has("sound")) b.sound(o.get("sound").getAsString());
+        if (o.has("items")) b.items(ItemRow.listFromJson(o.get("items")));
         return b.build();
     }
 
@@ -94,6 +101,7 @@ public final class Prompt {
         private char yesKey = 'Y', noKey = 'N';
         private int yesColor = 0xFF3FA535, noColor = 0xFFC83737, width;
         private boolean timerBar = true;
+        private final List<ItemRow> items = new ArrayList<>();
 
         public Builder id(String v) { id = v; return this; }
         public Builder question(String v) { question = v; return this; }
@@ -111,6 +119,9 @@ public final class Prompt {
         public Builder timerBar(boolean v) { timerBar = v; return this; }
         public Builder width(int v) { width = v; return this; }
         public Builder sound(String v) { sound = v; return this; }
+        /** Строка-предмет под текстом (до 8). */
+        public Builder item(ItemRow v) { if (v != null && items.size() < 8) items.add(v); return this; }
+        public Builder items(List<ItemRow> v) { for (ItemRow r : v) item(r); return this; }
 
         public Prompt build() {
             return new Prompt(this);
