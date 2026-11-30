@@ -6,10 +6,11 @@ author: yeamu
 description: Умный автоприват построек, запросы предметов из сундуков и восстановление после взрывов (интерфейс PixelUI).
 website: https://yeamu.my.id
 depend: [PixelUI]
+softdepend: [PixelAuth]
 commands:
   guard:
     description: Меню территории PixelGuard
-    usage: /guard [border|requests|build <мин>|trust <ник>|untrust <ник>|unclaim|info|reload]
+    usage: /guard [border|requests|build <мин>|select|scan|take|trust <ник>|untrust <ник>|unclaim|info|reload]
     aliases: [zone, pg, territory]
 permissions:
   pixelguard.use:
