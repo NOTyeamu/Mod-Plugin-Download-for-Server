@@ -164,7 +164,7 @@ final class Requests implements Listener {
         Player o = Bukkit.getPlayer(owner);
         notify(p, PixelTheme.INFO, PixelIcon.MAIL, "&bЗапрос отправлен",
                 "&7Владелец &f" + Claims.name(owner) + (o != null ? " &7получил уведомление." : " &7не в сети — увидит, когда зайдёт."));
-        if (o != null) askOwner(o, r);
+        if (o != null && AuthHook.authed(o)) askOwner(o, r);
     }
 
     private String summary(ItemRequest r, int limit) {
@@ -442,14 +442,28 @@ final class Requests implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!p.isOnline()) return;
-            List<ItemRequest> list = pendingFor(p.getUniqueId());
-            if (list.isEmpty()) return;
-            notify(p, PixelTheme.INFO, PixelIcon.MAIL, "&bЗапросы доступа: &f" + list.size(),
-                    "&7Пока вас не было, игроки просили предметы.\n&7Ответьте здесь или в &f/guard requests&7.");
-            for (ItemRequest r : list) askOwner(p, r);
-        }, 60L);
+        // Ждём входа в аккаунт (PixelAuth): вопросы поверх окна входа ломали логин
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int waited;
+
+            @Override
+            public void run() {
+                if (!p.isOnline() || ++waited > 600) {
+                    cancel();
+                    return;
+                }
+                if (!AuthHook.authed(p)) return;
+                cancel();
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!p.isOnline()) return;
+                    List<ItemRequest> list = pendingFor(p.getUniqueId());
+                    if (list.isEmpty()) return;
+                    Requests.this.notify(p, PixelTheme.INFO, PixelIcon.MAIL, "&bЗапросы доступа: &f" + list.size(),
+                            "&7Пока вас не было, игроки просили предметы.\n&7Ответьте здесь или в &f/guard requests&7.");
+                    for (ItemRequest r : list) askOwner(p, r);
+                }, 40L);
+            }
+        }.runTaskTimer(plugin, 60L, 20L);
     }
 
     @EventHandler
