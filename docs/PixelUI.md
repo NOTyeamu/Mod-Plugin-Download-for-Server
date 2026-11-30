@@ -110,6 +110,24 @@ PixelUI.hasPrompt(player, "tp-request");
 - Событие `PixelPromptAnswerEvent` (getPlayer, getPromptId, getAnswer, isFallback) приходит для вопросов любого плагина.
   Если отменить событие, обработчики onYes/onNo/… не вызываются.
 
+### Предметы списком (с 1.2.0)
+
+В вопрос и в меню можно добавить предметы: картинка предмета, количество и название. Название рисует клиент
+**на языке, выбранном у игрока в Minecraft** (вместе с зачарованиями, зельями и своими именами предметов).
+
+```java
+PixelPrompt.builder("req")
+        .question("&eSteve &fпросит предметы")
+        .item(PixelItem.of(stack, 12, "&8было 30 → останется 18"))
+        .item(PixelItem.of(Material.BREAD, 5, null))
+        .send(owner);
+PixelMenu.builder("details").title("Steve просит").item(PixelItem.of(stack, 12)).open(owner);
+```
+
+- В вопросе до 8 предметов, в меню до 12.
+- Без мода PixelUI предметы приходят в чат переводимым текстом: язык тоже игрока, при наведении — подсказка предмета.
+- Старым версиям мода (до 1.2.0) предметы уходят обычными строками текста; `PixelItem.label("Хлеб")` задаёт это имя.
+
 ### Клиентский мод: вопросы из других модов
 
 ```java
@@ -235,5 +253,6 @@ HEX-цвета в тексте округляются до 16 стандартн
 
 Вопросы Да/Нет (с 1.1.0):
 
-- сервер → клиент: `{"type":"prompt", "id", "question", "text", "icon", "theme", "position", "timeout", "yes", "no", "yesKey", "noKey", "yesColor", "noColor", "timerBar", "width", "sound"}`, `{"type":"prompt_cancel", "id"?}`
+- сервер → клиент: `{"type":"prompt", "id", "question", "text", "icon", "theme", "position", "timeout", "yes", "no", "yesKey", "noKey", "yesColor", "noColor", "timerBar", "width", "sound", "items"?}`, `{"type":"prompt_cancel", "id"?}`
+- `items` (с 1.2.0, также в `menu`): `[{"id":"minecraft:iron_ingot", "count":12, "note":"§8…", "item"?: предмет в формате ItemStack-кодека, "name"?: своё имя}]`
 - клиент → сервер: `{"type":"answer", "id", "answer": "yes"|"no"|"timeout"}`
