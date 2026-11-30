@@ -41,62 +41,53 @@ jobs:
       - name: Сборка плагина ModGate
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
-        run: gradle -p plugin/ModGate build --no-daemon --stacktrace
+        run: bash tools/ci-build.sh plugin/ModGate
 
       - name: Сборка мода ModSync
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
-        run: gradle -p mod/ModSync build --no-daemon --stacktrace
+        run: bash tools/ci-build.sh mod/ModSync
 
       - name: Сборка мода PixelUI
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
-        run: gradle -p mod/PixelUI build --no-daemon --stacktrace
+        run: bash tools/ci-build.sh mod/PixelUI
 
       - name: Сборка мода SkyIcon
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
-        run: gradle -p mod/SkyIcon build --no-daemon --stacktrace
+        run: bash tools/ci-build.sh mod/SkyIcon
 
       - name: Сборка мода PixelChest
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
-        run: |
-          set -o pipefail
-          if ! gradle -p mod/PixelChest build --no-daemon 2>&1 | tee /tmp/pixelchest.log; then
-            { grep -E -A4 '\.java:[0-9]+: (error|ошибка)' /tmp/pixelchest.log; grep -A10 'What went wrong' /tmp/pixelchest.log; } | head -180 > /tmp/pixelchest-err.txt || true
-            split -l 20 /tmp/pixelchest-err.txt /tmp/pixelchest-err-
-            for f in /tmp/pixelchest-err-*; do
-              echo "::error title=PixelChest::$(sed -e ':a;N;$!ba' -e 's/%/%25/g;s/\r/%0D/g;s/\n/%0A/g' "$f")"
-            done
-            exit 1
-          fi
+        run: bash tools/ci-build.sh mod/PixelChest
 
       - name: Сборка плагина PixelUI-Paper
         if: hashFiles('plugin/PixelUI/build.gradle.kts') != ''
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
-        run: gradle -p plugin/PixelUI build --no-daemon --stacktrace
+        run: bash tools/ci-build.sh plugin/PixelUI
 
       - name: Сборка плагина PixelAuth
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
-        run: gradle -p plugin/PixelAuth build --no-daemon --stacktrace
+        run: bash tools/ci-build.sh plugin/PixelAuth
 
       - name: Сборка плагина PluginSync
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
-        run: gradle -p plugin/PluginSync build --no-daemon --stacktrace
+        run: bash tools/ci-build.sh plugin/PluginSync
 
       - name: Сборка плагина NightVote
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
-        run: gradle -p plugin/NightVote build --no-daemon --stacktrace
+        run: bash tools/ci-build.sh plugin/NightVote
 
       - name: Сборка плагина PixelGuard
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
-        run: gradle -p plugin/PixelGuard build --no-daemon --stacktrace
+        run: bash tools/ci-build.sh plugin/PixelGuard
 
       - name: Копирую jar в downloads/
         run: |
