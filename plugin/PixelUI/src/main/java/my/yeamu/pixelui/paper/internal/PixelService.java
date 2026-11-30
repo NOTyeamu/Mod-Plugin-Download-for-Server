@@ -5,6 +5,7 @@ import my.yeamu.pixelui.paper.PixelUIPlugin;
 import my.yeamu.pixelui.paper.api.PixelAnswer;
 import my.yeamu.pixelui.paper.api.PixelBanner;
 import my.yeamu.pixelui.paper.api.PixelInput;
+import my.yeamu.pixelui.paper.api.PixelItem;
 import my.yeamu.pixelui.paper.api.PixelPrompt;
 import my.yeamu.pixelui.paper.api.event.PixelPromptAnswerEvent;
 import org.bukkit.scheduler.BukkitTask;
@@ -257,7 +258,7 @@ public final class PixelService {
             String token = Long.toString(ThreadLocalRandom.current().nextLong() & Long.MAX_VALUE, 36);
             PromptState st = new PromptState(pr, token, !mod);
             map.put(pr.id(), st);
-            if (mod) send(p, pr.toJson());
+            if (mod) send(p, compat(p, pr.toJson(), pr.items(), "text"));
             else {
                 sendChatPrompt(p, pr, token);
                 playSound(p, pr.sound(), 1f);
@@ -276,6 +277,40 @@ public final class PixelService {
         });
     }
 
+    /** Клиент PixelUI 1.2.0+ рисует предметы сам; старым отдаём их обычными строками текста. */
+    private JsonObject compat(Player p, JsonObject o, List<PixelItem> items, String field) {
+        if (items.isEmpty() || supportsItems(p)) return o;
+        o.remove("items");
+        if (field.equals("text")) {
+            StringBuilder sb = new StringBuilder(o.has("text") ? o.get("text").getAsString() : "");
+            for (PixelItem it : items) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(Txt.section(it.plain()));
+            }
+            o.addProperty("text", sb.toString());
+        } else {
+            com.google.gson.JsonArray arr = o.has("lines") ? o.getAsJsonArray("lines") : new com.google.gson.JsonArray();
+            for (PixelItem it : items) arr.add(Txt.section(it.plain()));
+            o.add("lines", arr);
+        }
+        return o;
+    }
+
+    /** Версия мода PixelUI у игрока не ниже 1.2.0. */
+    public boolean supportsItems(Player p) {
+        String v = versions.get(p.getUniqueId());
+        if (v == null) return false;
+        String[] parts = v.split("[^0-9]+");
+        int[] n = new int[3];
+        int k = 0;
+        for (String part : parts) {
+            if (part.isEmpty()) continue;
+            if (k >= 3) break;
+            try { n[k++] = Integer.parseInt(part); } catch (NumberFormatException e) { return false; }
+        }
+        return n[0] > 1 || (n[0] == 1 && n[1] >= 2);
+    }
+
     /** Запасной вопрос в чате: текст + кликабельные [Да] [Нет]. */
     private void sendChatPrompt(Player p, PixelPrompt pr, String token) {
         NamedTextColor accent = pr.theme().chatColor();
@@ -288,6 +323,7 @@ public final class PixelService {
                 p.sendMessage(Txt.component(line).colorIfAbsent(NamedTextColor.GRAY));
             }
         }
+        for (PixelItem it : pr.items()) p.sendMessage(Component.text(" • ", NamedTextColor.DARK_GRAY).append(it.chat()));
         Component yes = Component.text("[", NamedTextColor.GREEN).append(Txt.component(pr.yesLabel()))
                 .append(Component.text("]", NamedTextColor.GREEN))
                 .clickEvent(ClickEvent.runCommand("/pixelui answer " + token + " yes"))
@@ -377,7 +413,7 @@ public final class PixelService {
             if (!mod && "none".equals(plugin.settings().menuFallback())) return;
             String token = Long.toString(ThreadLocalRandom.current().nextLong() & Long.MAX_VALUE, 36);
             menus.put(p.getUniqueId(), new OpenMenu(menu, token, !mod));
-            if (mod) send(p, menu.toJson());
+            if (mod) send(p, compat(p, menu.toJson(), menu.items(), "lines"));
             else sendChatMenu(p, menu, token);
         });
     }
@@ -389,6 +425,7 @@ public final class PixelService {
         p.sendMessage(sep);
         p.sendMessage(Component.text("▶ ", accent).append(Txt.component(menu.title()).decorate(TextDecoration.BOLD)));
         for (String line : menu.lines()) p.sendMessage(Txt.component(line).colorIfAbsent(NamedTextColor.GRAY));
+        for (PixelItem it : menu.items()) p.sendMessage(Component.text(" • ", NamedTextColor.DARK_GRAY).append(it.chat()));
         Component row = Component.empty();
         for (PixelMenu.Button b : menu.buttons()) {
             NamedTextColor c = switch (b.style()) {
