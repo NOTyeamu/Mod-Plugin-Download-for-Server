@@ -26,6 +26,13 @@
       "description": "Пиксельное солнце или луна вверху экрана при смене дня и ночи"
     },
     {
+      "id": "pixelchest",
+      "name": "PixelChest",
+      "version": "{pixelchest}",
+      "local": "downloads/PixelChest-{pixelchest}.jar",
+      "description": "Меню сбоку окна чужого сундука: попросить предметы у владельца (для PixelGuard)"
+    },
+    {
       "id": "fabric-api",
       "name": "Fabric API",
       "version": "0.141.6+1.21.11",
