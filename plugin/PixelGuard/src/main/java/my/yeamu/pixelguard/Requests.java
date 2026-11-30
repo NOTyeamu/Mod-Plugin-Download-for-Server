@@ -8,6 +8,7 @@ import my.yeamu.pixelui.paper.api.PixelNotification;
 import my.yeamu.pixelui.paper.api.PixelPosition;
 import my.yeamu.pixelui.paper.api.PixelPrompt;
 import my.yeamu.pixelui.paper.api.PixelTheme;
+import my.yeamu.pixelui.paper.api.PixelItem;
 import my.yeamu.pixelui.paper.api.PixelUI;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
@@ -167,27 +168,34 @@ final class Requests implements Listener {
         if (o != null && AuthHook.authed(o)) askOwner(o, r);
     }
 
-    private String summary(ItemRequest r, int limit) {
+    /** Строки-предметы для вопроса и меню: картинка, сколько просит и сколько останется (название — на языке игрока). */
+    private List<PixelItem> items(ItemRequest r, int limit) {
         Inventory real = realInv(r);
-        StringBuilder sb = new StringBuilder();
-        int i = 0;
+        List<PixelItem> out = new ArrayList<>();
         for (Entry e : r.items) {
-            if (i++ >= limit) { sb.append("\n&8…ещё ").append(r.items.size() - limit); break; }
+            if (out.size() >= limit) break;
             int have = real == null ? 0 : count(real, e.proto);
             int after = Math.max(0, have - e.amount);
-            if (sb.length() > 0) sb.append('\n');
-            sb.append("&f").append(e.amount).append("× ").append(Names.of(e.proto))
-              .append(" &8(").append(have).append(" → &7останется ").append(after).append("&8)");
+            String note = have < e.amount
+                    ? "&8(в сундуке &c" + have + "&8)"
+                    : "&8(в сундуке " + have + " → останется &7" + after + "&8)";
+            out.add(PixelItem.of(e.proto, e.amount, note).label(Names.of(e.proto)));
         }
-        return sb.toString();
+        return out;
+    }
+
+    private String more(ItemRequest r, int limit) {
+        return r.items.size() > limit ? "\n&7…и ещё " + (r.items.size() - limit) + " вид(а) — подробнее в &f/guard requests" : "";
     }
 
     private void askOwner(Player o, ItemRequest r) {
         String who = Claims.name(r.requester);
+        int total = r.items.stream().mapToInt(e -> e.amount).sum();
         o.playSound(o.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 1.3f);
         PixelPrompt.builder("pg-req-" + r.id)
-                .question("&e" + who + " &fпросит предметы")
-                .text(summary(r, 4) + "\n&8Сундук " + r.x + " " + r.y + " " + r.z)
+                .question("&e" + who + " &fпросит взять из вашего сундука:")
+                .text("&7Всего " + total + " шт. · сундук " + r.x + " " + r.y + " " + r.z + more(r, 6))
+                .items(items(r, 6))
                 .icon(PixelIcon.CHEST)
                 .theme(plugin.theme())
                 .position(PixelPosition.TOP_CENTER)
@@ -379,9 +387,11 @@ final class Requests implements Listener {
                 .title(Claims.name(r.requester) + " просит")
                 .icon(PixelIcon.CHEST)
                 .theme(plugin.theme())
-                .width(300)
+                .width(320)
                 .columns(2);
-        for (String line : summary(r, 10).split("\n")) b.line(line);
+        b.line("&7Хочет взять из вашего сундука:");
+        for (PixelItem it : items(r, 12)) b.item(it);
+        if (r.items.size() > 12) b.line("&8…и ещё " + (r.items.size() - 12));
         b.line("&8Сундук: " + r.x + " " + r.y + " " + r.z + " · разрешение разовое");
         b.button("yes", "Разрешить", bb -> bb.icon(PixelIcon.CHECK).style(PixelButtonStyle.SUCCESS).closes().onClick(pl -> approve(pl, id)));
         b.button("no", "Отказать", bb -> bb.icon(PixelIcon.CROSS).style(PixelButtonStyle.DANGER).closes().onClick(pl -> deny(pl, id)));
