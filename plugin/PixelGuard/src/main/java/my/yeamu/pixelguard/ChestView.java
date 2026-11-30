@@ -1,10 +1,13 @@
 package my.yeamu.pixelguard;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Material;
+import org.bukkit.Nameable;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
@@ -18,10 +21,11 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,33 +35,31 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * «Серое» окно чужого сундука: видно содержимое, взять ничего нельзя.
- * ЛКМ +1, ПКМ −1, Shift+ЛКМ — вся стопка, Shift+ПКМ — сбросить.
- * Кнопка «Запросить доступ» отправляет владельцу список. Если владелец разрешил — тут же появляется «Забрать».
+ * Чужой сундук «только посмотреть»: открывается копия с тем же размером и содержимым — без серых
+ * панелей и лишних предметов. Взять ничего нельзя.
+ * <ul>
+ *   <li>Без мода PixelChest клик по предмету пишет в чат, что для запроса нужен мод (со ссылкой).</li>
+ *   <li>С модом сбоку окна появляется пиксельное меню: ЛКМ +1, ПКМ −1, Shift+ЛКМ — вся стопка,
+ *       Shift+ПКМ — сбросить; кнопки «Запросить», «Сбросить», «Забрать разрешённое».
+ *       Выбор хранится на сервере, мод только показывает его и шлёт нажатия кнопок.</li>
+ * </ul>
  */
 final class ChestView implements Listener {
 
-    private static final int PER_PAGE = 45;
-
-    private final PixelGuardPlugin plugin;
-    private final Map<UUID, View> open = new HashMap<>();
-
-    ChestView(PixelGuardPlugin plugin) {
-        this.plugin = plugin;
-    }
-
-    /** Окно, привязанное к контейнеру. Выбор — по номеру слота настоящего контейнера. */
     static final class View implements InventoryHolder {
         final Block block;
         final UUID owner;
+        final String ownerName;
         final String containerKey;
+        /** слот → сколько штук хочет */
         final Map<Integer, Integer> selected = new LinkedHashMap<>();
-        int page;
         Inventory inv;
+        boolean hadPass;
 
-        View(Block block, UUID owner) {
+        View(Block block, UUID owner, String ownerName) {
             this.block = block;
             this.owner = owner;
+            this.ownerName = ownerName;
             this.containerKey = containerKey(block);
         }
 
@@ -67,7 +69,20 @@ final class ChestView implements Listener {
         }
     }
 
-    /** Ключ контейнера; у двойного сундука один ключ на обе половины. */
+    private final PixelGuardPlugin plugin;
+    private final Map<UUID, View> open = new HashMap<>();
+    /** Последний открытый чужой контейнер — для /guard take без мода. */
+    private final Map<UUID, View> last = new HashMap<>();
+    private final Map<UUID, Long> hintAt = new HashMap<>();
+
+    ChestView(PixelGuardPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    void start() {
+        Bukkit.getScheduler().runTaskTimer(plugin, this::refresh, 10L, 10L);
+    }
+
     static String containerKey(Block b) {
         BlockState st = b.getState(false);
         Location l = b.getLocation();
@@ -82,113 +97,98 @@ final class ChestView implements Listener {
         return b.getState(false) instanceof Container c ? c.getInventory() : null;
     }
 
-    void open(Player p, Block block, UUID owner) {
-        Inventory real = realInventory(block);
+    // ------------------------------------------------------------------ открытие
+
+    void open(Player p, Block b, UUID owner) {
+        Inventory real = realInventory(b);
         if (real == null) return;
-        View v = new View(block, owner);
-        render(p, v, real, true);
-        p.playSound(p.getLocation(), Sound.BLOCK_CHEST_LOCKED, 0.6f, 1.2f);
-    }
-
-    private void render(Player p, View v, Inventory real, boolean openNew) {
-        int n = real.getSize();
-        int pages = Math.max(1, (n + PER_PAGE - 1) / PER_PAGE);
-        v.page = Math.max(0, Math.min(v.page, pages - 1));
-        int shown = Math.min(PER_PAGE, n - v.page * PER_PAGE);
-        int rows = Math.max(1, (Math.min(n, PER_PAGE) + 8) / 9);
-        int size = rows * 9 + 9;
+        View v = new View(b, owner, plugin.claims().name(owner));
+        Component title = title(b, v.ownerName);
+        Inventory inv;
+        InventoryType t = real.getType();
+        boolean rows = t == InventoryType.CHEST || t == InventoryType.BARREL || t == InventoryType.SHULKER_BOX
+                || t == InventoryType.ENDER_CHEST || real.getSize() % 9 == 0 && real.getSize() <= 54 && t != InventoryType.DISPENSER
+                && t != InventoryType.DROPPER && t != InventoryType.CRAFTER;
+        try {
+            inv = rows ? Bukkit.createInventory(v, Math.max(9, Math.min(54, real.getSize())), title)
+                    : Bukkit.createInventory(v, t, title);
+        } catch (Exception e) {
+            int size = Math.max(9, Math.min(54, (real.getSize() + 8) / 9 * 9));
+            inv = Bukkit.createInventory(v, size, title);
+        }
+        v.inv = inv;
+        copy(real, inv);
+        open.put(p.getUniqueId(), v);
+        last.put(p.getUniqueId(), v);
+        p.openInventory(inv);
+        p.playSound(p.getLocation(), Sound.BLOCK_CHEST_LOCKED, 0.5f, 1.4f);
         Requests.Pass pass = plugin.requests().itemPass(p.getUniqueId(), v.containerKey);
-
-        if (v.inv == null || v.inv.getSize() != size) {
-            String title = "&8🔒 " + Claims.name(v.owner) + " &8· " + (pass != null ? "&2есть разрешение" : "&7только просмотр");
-            v.inv = Bukkit.createInventory(v, size, PixelGuardPlugin.color(title));
-            openNew = true;
+        v.hadPass = pass != null;
+        if (plugin.modLink().has(p)) {
+            sendState(p, v);
+        } else if (pass != null) {
+            p.sendMessage(PixelGuardPlugin.color("&aВладелец разрешил вам взять предметы. ")
+                    .append(Component.text("[Забрать разрешённое]", NamedTextColor.GREEN)
+                            .clickEvent(ClickEvent.runCommand("/guard take"))));
         }
-        Inventory inv = v.inv;
-        inv.clear();
-        ItemStack filler = named(Material.LIGHT_GRAY_STAINED_GLASS_PANE, " ");
-        for (int i = 0; i < rows * 9; i++) {
-            int realSlot = v.page * PER_PAGE + i;
-            if (i >= shown) {
-                inv.setItem(i, named(Material.GRAY_STAINED_GLASS_PANE, " "));
-                continue;
-            }
-            ItemStack it = real.getItem(realSlot);
+    }
+
+    private static Component title(Block b, String owner) {
+        Component what = null;
+        BlockState st = b.getState(false);
+        if (st instanceof Nameable n && n.customName() != null) what = n.customName();
+        if (what == null) what = Component.translatable(b.getType().translationKey());
+        return Component.text("🔒 ", NamedTextColor.DARK_GRAY).append(what.color(NamedTextColor.DARK_GRAY))
+                .append(Component.text(" · " + owner, NamedTextColor.DARK_GRAY));
+    }
+
+    private static void copy(Inventory real, Inventory view) {
+        int n = Math.min(real.getSize(), view.getSize());
+        for (int i = 0; i < n; i++) {
+            ItemStack it = real.getItem(i);
+            ItemStack cur = view.getItem(i);
             if (it == null || it.getType().isAir()) {
-                inv.setItem(i, filler);
+                if (cur != null) view.setItem(i, null);
+            } else if (cur == null || !cur.equals(it)) {
+                view.setItem(i, it.clone());
+            }
+        }
+    }
+
+    /** Содержимое настоящего сундука могло поменяться (владелец доложил, воронка…) — обновляем копию. */
+    private void refresh() {
+        for (var it = open.entrySet().iterator(); it.hasNext(); ) {
+            var e = it.next();
+            Player p = Bukkit.getPlayer(e.getKey());
+            View v = e.getValue();
+            if (p == null || p.getOpenInventory().getTopInventory().getHolder() != v) {
+                it.remove();
                 continue;
             }
-            inv.setItem(i, display(it, v.selected.getOrDefault(realSlot, 0)));
-        }
-        int base = rows * 9;
-        ItemStack bar = named(Material.GRAY_STAINED_GLASS_PANE, " ");
-        for (int i = 0; i < 9; i++) inv.setItem(base + i, bar);
-        if (v.page > 0) inv.setItem(base, named(Material.ARROW, "&7◀ Назад"));
-        if (v.page < pages - 1) inv.setItem(base + 8, named(Material.ARROW, "&7Вперёд ▶"));
-        inv.setItem(base + 1, named(Material.PAPER, "&fКак выбрать",
-                "&7ЛКМ — &f+1   &7ПКМ — &f−1",
-                "&7Shift+ЛКМ — &fвся стопка",
-                "&7Shift+ПКМ — &fсбросить",
-                "",
-                "&8Владелец: &7" + Claims.name(v.owner)));
-        int total = v.selected.values().stream().mapToInt(Integer::intValue).sum();
-        if (total > 0) {
-            List<String> lore = new ArrayList<>();
-            lore.add("&7Выбрано: &f" + total + " шт.");
-            for (var e : v.selected.entrySet()) {
-                ItemStack it = real.getItem(e.getKey());
-                if (it != null) lore.add("&8• &f" + e.getValue() + "× &7" + Names.of(it));
-                if (lore.size() > 8) { lore.add("&8…"); break; }
+            Inventory real = realInventory(v.block);
+            UUID owner = plugin.claims().ownerAt(v.block);
+            boolean far = p.getWorld() != v.block.getWorld()
+                    || p.getLocation().distanceSquared(v.block.getLocation().add(0.5, 0.5, 0.5)) > 64;
+            if (real == null || owner == null || !owner.equals(v.owner) || far) {
+                it.remove();
+                p.closeInventory();
+                continue;
             }
-            lore.add("");
-            lore.add("&eНажмите, чтобы отправить запрос владельцу");
-            inv.setItem(base + 4, named(Material.WRITABLE_BOOK, "&a✉ Запросить доступ", lore.toArray(new String[0])));
-            inv.setItem(base + 6, named(Material.BARRIER, "&cСбросить выбор"));
-        } else {
-            inv.setItem(base + 4, named(Material.BOOK, "&7✉ Запросить доступ", "&8Сначала выберите предметы"));
+            copy(real, v.inv);
+            // выбор не должен быть больше, чем лежит в слоте
+            boolean changed = v.selected.entrySet().removeIf(s -> {
+                ItemStack st = real.getItem(s.getKey());
+                if (st == null || st.getType().isAir()) return true;
+                if (s.getValue() > st.getAmount()) s.setValue(st.getAmount());
+                return false;
+            });
+            boolean pass = plugin.requests().itemPass(p.getUniqueId(), v.containerKey) != null;
+            if (pass != v.hadPass) {
+                v.hadPass = pass;
+                changed = true;
+            }
+            if (changed && plugin.modLink().has(p)) sendState(p, v);
         }
-        if (pass != null) {
-            List<String> lore = new ArrayList<>();
-            lore.add("&7Владелец разрешил забрать:");
-            for (Requests.Entry e : pass.items) lore.add("&8• &f" + e.amount + "× &7" + Names.of(e.proto));
-            lore.add("");
-            lore.add("&7Разрешение разовое, осталось &f" + Requests.left(pass.until));
-            inv.setItem(base + 7, named(Material.CHEST_MINECART, "&a⬇ Забрать разрешённое", lore.toArray(new String[0])));
-        }
-        if (openNew) {
-            open.put(p.getUniqueId(), v);
-            p.openInventory(inv);
-        }
-    }
-
-    private ItemStack display(ItemStack real, int sel) {
-        ItemStack it = real.clone();
-        ItemMeta meta = it.getItemMeta();
-        if (meta == null) return it;
-        List<Component> lore = meta.lore() == null ? new ArrayList<>() : new ArrayList<>(meta.lore());
-        lore.add(Component.empty());
-        if (sel > 0) {
-            lore.add(PixelGuardPlugin.color("&a✔ Выбрано: &f" + sel + " &7из &f" + real.getAmount()).decoration(TextDecoration.ITALIC, false));
-            meta.setEnchantmentGlintOverride(true);
-        } else {
-            lore.add(PixelGuardPlugin.color("&8🔒 Только просмотр · ЛКМ — выбрать").decoration(TextDecoration.ITALIC, false));
-        }
-        meta.lore(lore);
-        it.setItemMeta(meta);
-        return it;
-    }
-
-    static ItemStack named(Material m, String name, String... lore) {
-        ItemStack it = new ItemStack(m);
-        ItemMeta meta = it.getItemMeta();
-        meta.displayName(PixelGuardPlugin.color(name).decoration(TextDecoration.ITALIC, false));
-        if (lore.length > 0) {
-            List<Component> l = new ArrayList<>();
-            for (String s : lore) l.add(PixelGuardPlugin.color(s).decoration(TextDecoration.ITALIC, false));
-            meta.lore(l);
-        }
-        it.setItemMeta(meta);
-        return it;
     }
 
     // ------------------------------------------------------------------ клики
@@ -200,66 +200,35 @@ final class ChestView implements Listener {
         if (!(e.getWhoClicked() instanceof Player p)) return;
         int raw = e.getRawSlot();
         if (raw < 0 || raw >= v.inv.getSize()) return;
-        Inventory real = realInventory(v.block);
-        if (real == null || plugin.claims().ownerAt(v.block) == null) {
-            p.closeInventory();
+        ItemStack it = v.inv.getItem(raw);
+        if (it == null || it.getType().isAir()) return;
+        if (!plugin.modLink().has(p)) {
+            long now = System.currentTimeMillis();
+            Long t = hintAt.get(p.getUniqueId());
+            if (t != null && now - t < 3000) return;
+            hintAt.put(p.getUniqueId(), now);
+            String url = plugin.getConfig().getString("chest.mod-url", "https://yeamu.my.id/");
+            p.sendMessage(PixelGuardPlugin.color(plugin.msg("chest-need-mod",
+                            "&7Чтобы попросить предмет у владельца, скачайте мод &fPixelChest&7: "))
+                    .append(Component.text("[скачать]", NamedTextColor.AQUA).clickEvent(ClickEvent.openUrl(url))));
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 1.0f);
             return;
         }
-        int base = v.inv.getSize() - 9;
-        if (raw < base) {
-            int realSlot = v.page * PER_PAGE + raw;
-            if (realSlot >= real.getSize()) return;
-            ItemStack it = real.getItem(realSlot);
-            if (it == null || it.getType().isAir()) return;
-            int cur = v.selected.getOrDefault(realSlot, 0);
-            ClickType c = e.getClick();
-            int next = switch (c) {
-                case LEFT -> cur + 1;
-                case RIGHT -> cur - 1;
-                case SHIFT_LEFT -> it.getAmount();
-                case SHIFT_RIGHT -> 0;
-                default -> cur;
-            };
-            next = Math.max(0, Math.min(next, it.getAmount()));
-            if (next == 0) v.selected.remove(realSlot); else v.selected.put(realSlot, next);
-            if (next != cur) p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, next > cur ? 1.4f : 0.9f);
-            render(p, v, real, false);
-            return;
-        }
-        int b = raw - base;
-        if (b == 0 && v.page > 0) { v.page--; render(p, v, real, false); return; }
-        if (b == 8) { v.page++; render(p, v, real, false); return; }
-        if (b == 6) { v.selected.clear(); render(p, v, real, false); return; }
-        if (b == 4 && !v.selected.isEmpty()) {
-            List<Requests.Entry> items = new ArrayList<>();
-            for (var en : v.selected.entrySet()) {
-                ItemStack it = real.getItem(en.getKey());
-                if (it == null || it.getType().isAir()) continue;
-                merge(items, it, en.getValue());
-            }
-            v.selected.clear();
-            p.closeInventory();
-            if (!items.isEmpty()) plugin.requests().sendItemRequest(p, v.block, v.containerKey, v.owner, items);
-            return;
-        }
-        if (b == 7) {
-            Requests.Pass pass = plugin.requests().itemPass(p.getUniqueId(), v.containerKey);
-            if (pass == null) return;
-            p.closeInventory();
-            plugin.requests().takeWithPass(p, pass, real);
-        }
-    }
-
-    private static void merge(List<Requests.Entry> items, ItemStack it, int amount) {
-        for (Requests.Entry e : items) {
-            if (e.proto.isSimilar(it)) {
-                e.amount += amount;
-                return;
-            }
-        }
-        ItemStack proto = it.clone();
-        proto.setAmount(1);
-        items.add(new Requests.Entry(proto, amount));
+        int max = it.getAmount();
+        int cur = v.selected.getOrDefault(raw, 0);
+        ClickType ct = e.getClick();
+        int next = switch (ct) {
+            case SHIFT_LEFT -> max;
+            case SHIFT_RIGHT -> 0;
+            case RIGHT -> cur - 1;
+            case LEFT, DOUBLE_CLICK -> cur + 1;
+            default -> cur;
+        };
+        next = Math.max(0, Math.min(max, next));
+        if (next == cur) return;
+        if (next == 0) v.selected.remove(raw); else v.selected.put(raw, next);
+        p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.35f, next > cur ? 1.6f : 1.2f);
+        sendState(p, v);
     }
 
     @EventHandler
@@ -269,7 +238,117 @@ final class ChestView implements Listener {
 
     @EventHandler
     public void onClose(InventoryCloseEvent e) {
-        if (e.getInventory().getHolder() instanceof View) open.remove(e.getPlayer().getUniqueId());
+        if (!(e.getInventory().getHolder() instanceof View v)) return;
+        if (open.get(e.getPlayer().getUniqueId()) == v) open.remove(e.getPlayer().getUniqueId());
+        if (e.getPlayer() instanceof Player p && plugin.modLink().has(p)) {
+            JsonObject o = new JsonObject();
+            o.addProperty("type", "close");
+            plugin.modLink().send(p, o);
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        open.remove(id);
+        last.remove(id);
+        hintAt.remove(id);
+    }
+
+    // ------------------------------------------------------------------ кнопки мода
+
+    /** Нажатие кнопки в боковом меню мода PixelChest. */
+    void action(Player p, String name) {
+        View v = open.get(p.getUniqueId());
+        if (v == null || p.getOpenInventory().getTopInventory().getHolder() != v) return;
+        switch (name) {
+            case "request" -> {
+                Inventory real = realInventory(v.block);
+                if (real == null) return;
+                List<Requests.Entry> items = new ArrayList<>();
+                for (var s : v.selected.entrySet()) {
+                    ItemStack st = real.getItem(s.getKey());
+                    if (st == null || st.getType().isAir()) continue;
+                    ItemStack proto = st.clone();
+                    proto.setAmount(1);
+                    boolean merged = false;
+                    for (Requests.Entry en : items) {
+                        if (en.proto.isSimilar(proto)) {
+                            en.amount += Math.min(s.getValue(), st.getAmount());
+                            merged = true;
+                            break;
+                        }
+                    }
+                    if (!merged) items.add(new Requests.Entry(proto, Math.min(s.getValue(), st.getAmount())));
+                }
+                if (items.isEmpty()) {
+                    plugin.send(p, "&7Сначала выберите предметы: &fЛКМ &7по предмету.");
+                    return;
+                }
+                plugin.requests().sendItemRequest(p, v.block, v.containerKey, v.owner, items);
+                v.selected.clear();
+                sendState(p, v);
+            }
+            case "clear" -> {
+                v.selected.clear();
+                sendState(p, v);
+            }
+            case "take" -> take(p, v);
+            default -> { }
+        }
+    }
+
+    /** /guard take — забрать разрешённое из последнего открытого чужого сундука (для игроков без мода). */
+    void takeLast(Player p) {
+        View v = last.get(p.getUniqueId());
+        if (v == null) {
+            plugin.send(p, "&7Сначала откройте сундук, на который есть разрешение.");
+            return;
+        }
+        if (p.getWorld() != v.block.getWorld() || p.getLocation().distanceSquared(v.block.getLocation()) > 100) {
+            plugin.send(p, "&7Подойдите к сундуку ближе.");
+            return;
+        }
+        take(p, v);
+    }
+
+    private void take(Player p, View v) {
+        Requests.Pass pass = plugin.requests().itemPass(p.getUniqueId(), v.containerKey);
+        Inventory real = realInventory(v.block);
+        if (pass == null || real == null) {
+            plugin.send(p, "&7Разрешения на этот сундук нет или оно закончилось.");
+            return;
+        }
+        p.closeInventory();
+        plugin.requests().takeWithPass(p, pass, real);
+    }
+
+    private void sendState(Player p, View v) {
+        JsonObject o = new JsonObject();
+        o.addProperty("type", "state");
+        o.addProperty("owner", v.ownerName);
+        o.addProperty("size", v.inv.getSize());
+        JsonArray sel = new JsonArray();
+        for (var s : v.selected.entrySet()) {
+            JsonArray a = new JsonArray();
+            a.add(s.getKey());
+            a.add(s.getValue());
+            sel.add(a);
+        }
+        o.add("selected", sel);
+        Requests.Pass pass = plugin.requests().itemPass(p.getUniqueId(), v.containerKey);
+        JsonArray pa = new JsonArray();
+        if (pass != null) {
+            for (Requests.Entry en : pass.items) {
+                JsonObject x = new JsonObject();
+                x.addProperty("name", Names.of(en.proto));
+                x.addProperty("amount", en.amount);
+                pa.add(x);
+            }
+            o.addProperty("passLeft", Requests.left(pass.until));
+        }
+        o.add("pass", pa);
+        plugin.modLink().send(p, o);
     }
 
     void closeAll() {
@@ -279,5 +358,4 @@ final class ChestView implements Listener {
         }
         open.clear();
     }
-
 }
