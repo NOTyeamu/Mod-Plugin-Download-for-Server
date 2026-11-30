@@ -32,6 +32,7 @@ public final class PixelMenu {
     private final boolean closeable;
     private final List<String> lines;
     private final List<Button> buttons;
+    private final List<PixelItem> items;
     private final BiConsumer<Player, Button> onClick;
     private final Consumer<Player> onClose;
 
@@ -45,6 +46,7 @@ public final class PixelMenu {
         closeable = b.closeable;
         lines = List.copyOf(b.lines);
         buttons = List.copyOf(b.buttons);
+        items = List.copyOf(b.items);
         onClick = b.onClick;
         onClose = b.onClose;
     }
@@ -62,6 +64,8 @@ public final class PixelMenu {
     public boolean closeable() { return closeable; }
     public List<String> lines() { return lines; }
     public List<Button> buttons() { return buttons; }
+    /** Предметы списком под строками текста. */
+    public List<PixelItem> items() { return items; }
     public BiConsumer<Player, Button> onClick() { return onClick; }
     public Consumer<Player> onClose() { return onClose; }
 
@@ -83,6 +87,11 @@ public final class PixelMenu {
         JsonArray l = new JsonArray();
         for (String s : lines) l.add(Txt.section(s));
         o.add("lines", l);
+        if (!items.isEmpty()) {
+            JsonArray it = new JsonArray();
+            for (PixelItem i : items) it.add(i.toJson());
+            o.add("items", it);
+        }
         JsonArray arr = new JsonArray();
         for (Button b : buttons) {
             JsonObject bo = new JsonObject();
@@ -158,6 +167,7 @@ public final class PixelMenu {
         private boolean closeable = true;
         private final List<String> lines = new ArrayList<>();
         private final List<Button> buttons = new ArrayList<>();
+        private final List<PixelItem> items = new ArrayList<>();
         private BiConsumer<Player, Button> onClick;
         private Consumer<Player> onClose;
 
@@ -182,6 +192,12 @@ public final class PixelMenu {
 
         public Builder lines(String... v) {
             for (String s : v) line(s);
+            return this;
+        }
+
+        /** Строка-предмет: картинка, «12× Название» на языке игрока и пояснение (до 12 штук). */
+        public Builder item(PixelItem v) {
+            if (v != null && items.size() < 12) items.add(v);
             return this;
         }
 
