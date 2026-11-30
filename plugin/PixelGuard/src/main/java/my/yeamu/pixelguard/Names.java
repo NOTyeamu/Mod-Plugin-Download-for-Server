@@ -5,11 +5,16 @@ import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/** Русские названия частых предметов (для текстов PixelUI). Остальное — красиво из id. */
+/** Русские названия предметов для текстов сервера (уведомления, чат). Картинки и названия в запросах рисует клиент на языке игрока. */
 final class Names {
 
     private Names() {}
@@ -47,6 +52,20 @@ final class Names {
                 "NETHERITE_SWORD", "Незеритовый меч", "NETHERITE_PICKAXE", "Незеритовая кирка", "TRIDENT", "Трезубец", "MACE", "Булава"
         };
         for (int i = 0; i + 1 < pairs.length; i += 2) RU.put(pairs[i], pairs[i + 1]);
+        // Полный список официальных русских названий Minecraft (names_ru.txt) — поверх ручного
+        try (InputStream in = Names.class.getResourceAsStream("/names_ru.txt")) {
+            if (in != null) {
+                BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+                String line;
+                while ((line = r.readLine()) != null) {
+                    if (line.isEmpty() || line.startsWith("#")) continue;
+                    int eq = line.indexOf('=');
+                    if (eq > 0) RU.put(line.substring(0, eq), line.substring(eq + 1));
+                }
+            }
+        } catch (IOException ignored) {
+            // нет файла — остаются ручные названия
+        }
     }
 
     static String of(ItemStack it) {
