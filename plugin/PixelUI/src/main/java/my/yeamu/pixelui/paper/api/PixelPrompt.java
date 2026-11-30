@@ -1,5 +1,10 @@
 package my.yeamu.pixelui.paper.api;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import my.yeamu.pixelui.paper.internal.Txt;
 import org.bukkit.entity.Player;
@@ -34,6 +39,7 @@ public final class PixelPrompt {
     private final boolean timerBar;
     private final Consumer<Player> onYes, onNo, onTimeout;
     private final BiConsumer<Player, PixelAnswer> onAnswer;
+    private final List<PixelItem> items;
 
     private PixelPrompt(Builder b) {
         id = b.id;
@@ -56,6 +62,7 @@ public final class PixelPrompt {
         onNo = b.onNo;
         onTimeout = b.onTimeout;
         onAnswer = b.onAnswer;
+        items = List.copyOf(b.items);
     }
 
     public static Builder builder(String id) {
@@ -72,6 +79,8 @@ public final class PixelPrompt {
     public PixelTheme theme() { return theme; }
     public PixelPosition position() { return position; }
     public long timeoutMs() { return timeoutMs; }
+    /** Предметы списком под текстом (картинка + количество + название на языке игрока). */
+    public List<PixelItem> items() { return items; }
     public char yesKey() { return yesKey; }
     public char noKey() { return noKey; }
     public Consumer<Player> onYes() { return onYes; }
@@ -98,6 +107,11 @@ public final class PixelPrompt {
         o.addProperty("timerBar", timerBar);
         if (width > 0) o.addProperty("width", width);
         if (sound != null) o.addProperty("sound", sound);
+        if (!items.isEmpty()) {
+            JsonArray arr = new JsonArray();
+            for (PixelItem it : items) arr.add(it.toJson());
+            o.add("items", arr);
+        }
         return o;
     }
 
@@ -113,6 +127,7 @@ public final class PixelPrompt {
         private boolean timerBar = true;
         private Consumer<Player> onYes, onNo, onTimeout;
         private BiConsumer<Player, PixelAnswer> onAnswer;
+        private final List<PixelItem> items = new ArrayList<>();
 
         private Builder(String id) {
             this.id = id == null || id.isBlank() ? "prompt" : id;
@@ -145,6 +160,9 @@ public final class PixelPrompt {
         public Builder width(int v) { width = v; return this; }
         /** Звук появления (null — без звука). */
         public Builder sound(String v) { sound = v; return this; }
+        /** Строка-предмет под текстом (до 8 штук). */
+        public Builder item(PixelItem v) { if (v != null && items.size() < 8) items.add(v); return this; }
+        public Builder items(Collection<PixelItem> v) { for (PixelItem i : v) item(i); return this; }
         public Builder onYes(Consumer<Player> v) { onYes = v; return this; }
         public Builder onNo(Consumer<Player> v) { onNo = v; return this; }
         public Builder onTimeout(Consumer<Player> v) { onTimeout = v; return this; }
