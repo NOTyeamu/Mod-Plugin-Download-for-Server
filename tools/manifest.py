@@ -28,6 +28,7 @@ SIG = MANIFEST + ".sig"
 MOD_PROPS = os.path.join(ROOT, "mod", "ModSync", "gradle.properties")
 PIXELUI_PROPS = os.path.join(ROOT, "mod", "PixelUI", "gradle.properties")
 SKYICON_PROPS = os.path.join(ROOT, "mod", "SkyIcon", "gradle.properties")
+PIXELCHEST_PROPS = os.path.join(ROOT, "mod", "PixelChest", "gradle.properties")
 # Список плагинов для PluginSync (отдельный файл, чтобы не менять хеш модов клиента)
 PLUGINS = os.path.join(ROOT, "plugins.json")
 PLUGINS_SIG = PLUGINS + ".sig"
@@ -68,6 +69,7 @@ def subst_all():
     return {
         "modsync": modsync_version(), "pixelui": modsync_version(PIXELUI_PROPS),
         "skyicon": modsync_version(SKYICON_PROPS),
+        "pixelchest": modsync_version(PIXELCHEST_PROPS),
         "nightvote": gradle_kts_version("plugin/NightVote"),
         "pixelguard": gradle_kts_version("plugin/PixelGuard"),
         "modgate": gradle_kts_version("plugin/ModGate"),
