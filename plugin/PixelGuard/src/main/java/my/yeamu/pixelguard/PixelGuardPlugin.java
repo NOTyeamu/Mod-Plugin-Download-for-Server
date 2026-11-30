@@ -16,8 +16,9 @@ import java.util.Locale;
  * <ul>
  *   <li>Приват ставится сам: плагин считает «очки стройки» в каждом чанке и закрывает только то,
  *       что похоже на базу/постройку/дорогу (один блок в пустоши — нет).</li>
- *   <li>Чужак может ходить и открывать сундуки — видит серое окно «только просмотр», выбирает
- *       предметы и количество и отправляет запрос владельцу. Разрешение — разовое.</li>
+ *   <li>Территорию можно выделить вручную (ЛКМ/ПКМ), а старые постройки плагин находит сам и предлагает занять.</li>
+ *   <li>Чужак может открывать сундуки только для просмотра. С модом PixelChest сбоку окна появляется меню:
+ *       выбрать предметы и отправить запрос владельцу. Разрешение — разовое.</li>
  *   <li>Можно запросить стройку на несколько минут.</li>
  *   <li>Взрывы на территории — как иллюзия: блоки потом красиво восстанавливаются.</li>
  *   <li>Мобов на территории трогать нельзя (кроме монстров).</li>
@@ -32,6 +33,9 @@ public final class PixelGuardPlugin extends JavaPlugin {
     private ExplosionHealer healer;
     private BorderView border;
     private ChestView chests;
+    private Selection selection;
+    private BuildDetector detector;
+    private ModLink modLink;
 
     @Override
     public void onEnable() {
@@ -43,6 +47,10 @@ public final class PixelGuardPlugin extends JavaPlugin {
         requests = new Requests(this);
         healer = new ExplosionHealer(this);
         chests = new ChestView(this);
+        selection = new Selection(this);
+        detector = new BuildDetector(this);
+        modLink = new ModLink(this);
+        modLink.register();
 
         var pm = getServer().getPluginManager();
         pm.registerEvents(new ProtectListener(this), this);
@@ -51,6 +59,9 @@ public final class PixelGuardPlugin extends JavaPlugin {
         pm.registerEvents(border, this);
         pm.registerEvents(chests, this);
         pm.registerEvents(requests, this);
+        pm.registerEvents(selection, this);
+        pm.registerEvents(detector, this);
+        pm.registerEvents(modLink, this);
 
         GuardCommand cmd = new GuardCommand(this);
         var pc = getCommand("guard");
@@ -60,6 +71,9 @@ public final class PixelGuardPlugin extends JavaPlugin {
         }
         border.start();
         requests.start();
+        chests.start();
+        selection.start();
+        detector.start();
         // Автосохранение раз в 5 минут
         getServer().getScheduler().runTaskTimer(this, () -> claims.save(), 6000L, 6000L);
         getLogger().info("PixelGuard " + getPluginMeta().getVersion() + " запущен, чанков в привате: " + claims.totalChunks());
@@ -69,6 +83,8 @@ public final class PixelGuardPlugin extends JavaPlugin {
     public void onDisable() {
         if (healer != null) healer.restoreAllNow();
         if (chests != null) chests.closeAll();
+        if (border != null) border.pixels().clearAll();
+        if (modLink != null) modLink.unregister();
         if (claims != null) claims.save();
     }
 
@@ -76,6 +92,20 @@ public final class PixelGuardPlugin extends JavaPlugin {
     public Requests requests() { return requests; }
     public BorderView border() { return border; }
     public ChestView chests() { return chests; }
+    public Selection selection() { return selection; }
+    public BuildDetector detector() { return detector; }
+    public ModLink modLink() { return modLink; }
+
+    /** Лимит чанков на игрока; 0 или меньше в конфиге — без лимита. */
+    public int maxChunks() {
+        int m = getConfig().getInt("auto-claim.max-chunks", 400);
+        return m <= 0 ? Integer.MAX_VALUE : m;
+    }
+
+    public String maxChunksText() {
+        int m = maxChunks();
+        return m == Integer.MAX_VALUE ? "∞" : String.valueOf(m);
+    }
 
     public boolean enabledWorld(World w) {
         List<String> list = getConfig().getStringList("worlds");
