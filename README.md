@@ -11,7 +11,8 @@
 | PixelAuth | `plugin/PixelAuth` | Авторизация с пиксельными окнами PixelUI (замена AuthMe), см. `docs/PixelAuth.md` |
 | SkyIcon | `mod/SkyIcon` | Клиентский мод: пиксельное солнце/луна вверху экрана при смене дня и ночи, см. `docs/SkyIcon.md` |
 | NightVote | `plugin/NightVote` | Голосование за пропуск ночи через вопрос PixelUI Да/Нет, см. `docs/NightVote.md` |
-| PixelGuard | `plugin/PixelGuard` | Умный автоприват построек, серые сундуки с запросом предметов, стройка на время, «иллюзия» взрывов, см. `docs/PixelGuard.md` |
+| PixelGuard | `plugin/PixelGuard` | Умный автоприват построек + ручное выделение (ЛКМ/ПКМ), поиск старых построек, пиксельная граница, запрос предметов из сундуков, стройка на время, «иллюзия» взрывов, см. `docs/PixelGuard.md` |
+| PixelChest | `mod/PixelChest` | Клиентский мод: пиксельное меню сбоку окна чужого сундука — попросить предметы у владельца (PixelGuard), см. `docs/PixelChest.md` |
 | Список плагинов | `manifest-source.json` (`plugins`) → `plugins.json` + `.sig` | Подписан Ed25519 тем же ключом |
 | Манифест | `manifest-source.json` → `manifest.json` + `.sig` | Список модов, подписанный Ed25519 |
 | Утилита | `tools/manifest.py` | keygen / build / sign / verify |
