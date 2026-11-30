@@ -71,6 +71,9 @@ final class GuardCommand implements TabExecutor {
                 plugin.send(p, "&f{n} &7больше не в доверенных.", "n", t.getName());
             }
             case "unclaim" -> unclaimHere(p);
+            case "select", "выделить" -> plugin.selection().toggle(p);
+            case "scan", "найти" -> plugin.detector().scanNow(p);
+            case "take", "забрать" -> plugin.chests().takeLast(p);
             case "info" -> info(p);
             default -> plugin.send(p, "&7/guard &8[&7border&8|&7requests&8|&7build <мин>&8|&7trust <ник>&8|&7untrust <ник>&8|&7unclaim&8|&7info&8]");
         }
@@ -113,7 +116,7 @@ final class GuardCommand implements TabExecutor {
                 .width(280)
                 .columns(3)
                 .line("&a✔ &7Ходить, открывать двери")
-                .line("&a✔ &7Смотреть сундуки &8(серое окно)")
+                .line("&a✔ &7Смотреть сундуки &8(просить — мод PixelChest)")
                 .line("&a✔ &7Бить монстров")
                 .line("&c✘ &7Ломать, ставить, брать, трогать животных")
                 .line(pass ? "&eСейчас у вас есть доступ к стройке" : "&7Нужно строить? Попросите доступ на время:");
@@ -132,7 +135,7 @@ final class GuardCommand implements TabExecutor {
     private void openOwn(Player p, UUID here) {
         UUID id = p.getUniqueId();
         int count = plugin.claims().chunksOf(id).size();
-        int max = plugin.getConfig().getInt("auto-claim.max-chunks", 400);
+        String max = plugin.maxChunksText();
         int req = plugin.requests().pendingFor(id).size();
         List<String> trusted = new ArrayList<>();
         for (UUID t : plugin.claims().trustedOf(id)) trusted.add(Claims.name(t));
@@ -148,6 +151,8 @@ final class GuardCommand implements TabExecutor {
             b.line("&7У вас пока нет территории.");
             b.line("&7Просто стройте: дом, склад, ферму, дорогу —");
             b.line("&7приват появится сам. Один блок в поле — не в счёт.");
+            b.line("&7Или выделите сами: &fВыделить &7→ ЛКМ и ПКМ по углам.");
+            b.line("&7Дом стоял до плагина? &fНайти постройку&7.");
         } else {
             b.line("&7Чанков: &f" + count + " &8/ " + max + " &8(16×16 на всю высоту)");
             b.line("&7Растёт сама, когда вы строите рядом.");
@@ -162,7 +167,10 @@ final class GuardCommand implements TabExecutor {
                 .style(always ? PixelButtonStyle.SUCCESS : PixelButtonStyle.DEFAULT)
                 .tooltip("&7Всегда показывать границу территорий рядом")
                 .onClick(pl -> { toggleBorder(pl); openOwn(pl, here); }));
-        b.button("show", "Показать сейчас", bb -> bb.icon(PixelIcon.SEARCH).closes().onClick(pl -> plugin.border().show(pl, 15)));
+        b.button("select", plugin.selection().active(p) ? "Выделение: выкл" : "Выделить", bb -> bb.icon(PixelIcon.TARGET)
+                .style(PixelButtonStyle.PRIMARY).closes().onClick(pl -> plugin.selection().toggle(pl)));
+        b.button("scan", "Найти постройку", bb -> bb.icon(PixelIcon.SEARCH).closes().onClick(pl -> plugin.detector().scanNow(pl)));
+        b.button("show", "Показать сейчас", bb -> bb.icon(PixelIcon.EYE).closes().onClick(pl -> plugin.border().show(pl, 15)));
         b.button("trust", "Доверие", bb -> bb.icon(PixelIcon.USERS).closes()
                 .tooltip("&7/guard trust <ник> — дать полный доступ\n&7/guard untrust <ник> — убрать")
                 .onClick(pl -> plugin.send(pl, "&7Доверить: &f/guard trust <ник>&7, убрать: &f/guard untrust <ник>")));
@@ -203,7 +211,7 @@ final class GuardCommand implements TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
-            for (String s : new String[]{"border", "requests", "build", "trust", "untrust", "unclaim", "info", "reload"}) {
+            for (String s : new String[]{"border", "requests", "build", "select", "scan", "take", "trust", "untrust", "unclaim", "info", "reload"}) {
                 if (s.startsWith(args[0].toLowerCase(Locale.ROOT))) out.add(s);
             }
         } else if (args.length == 2 && (args[0].equalsIgnoreCase("trust") || args[0].equalsIgnoreCase("untrust"))) {
