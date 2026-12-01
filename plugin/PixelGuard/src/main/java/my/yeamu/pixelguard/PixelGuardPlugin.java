@@ -41,6 +41,7 @@ public final class PixelGuardPlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         reloadConfig();
+        migrateConfig();
         claims = new Claims(this);
         claims.load();
         border = new BorderView(this);
@@ -134,8 +135,16 @@ public final class PixelGuardPlugin extends JavaPlugin {
     }
 
     public PixelTheme theme() {
-        PixelTheme t = PixelTheme.preset(getConfig().getString("ui.theme", "stone"));
-        return t == null ? PixelTheme.STONE : t;
+        PixelTheme t = PixelTheme.preset(getConfig().getString("ui.theme", "dark"));
+        return t == null ? PixelTheme.DARK : t;
+    }
+
+    /** Старые конфиги: светлая тема stone выбивалась из остальных меню — переводим на общую тёмную. */
+    private void migrateConfig() {
+        if (getConfig().getInt("config-version", 1) >= 2) return;
+        if ("stone".equalsIgnoreCase(getConfig().getString("ui.theme", ""))) getConfig().set("ui.theme", "dark");
+        getConfig().set("config-version", 2);
+        saveConfig();
     }
 
     public PixelPosition position() {
