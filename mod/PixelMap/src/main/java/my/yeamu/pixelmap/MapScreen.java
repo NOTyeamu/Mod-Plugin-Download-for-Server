@@ -564,21 +564,12 @@ public class MapScreen extends Screen {
         return h / Math.max(Math.abs(Math.sin(angle)), Math.abs(Math.cos(angle)));
     }
 
-    /**
-     * Метка игрока: голова в рамке и стрелка-«навигатор» снаружи рамки в сторону взгляда.
-     * У себя — ещё полупрозрачный конус обзора.
-     */
+    /** Метка игрока: голова в рамке и красная стрелка снаружи рамки в сторону взгляда. */
     private void playerMarker(DrawContext c, SkinTextures skin, int sx, int sy, double angle, int size, boolean self) {
         double reach = squareReach(size / 2.0 + 2, angle);
-        if (self) {
-            double r = size * 2.8, half = Math.toRadians(32);
-            Shapes.tri(c, sx, sy,
-                    sx + Math.sin(angle - half) * r, sy - Math.cos(angle - half) * r,
-                    sx + Math.sin(angle + half) * r, sy - Math.cos(angle + half) * r, 0x2E9FD4FF);
-        }
         double tipLen = size >= 14 ? 7.5 : 6;
         Shapes.pointer(c, sx, sy, angle, reach + tipLen, tipLen + 3, size >= 14 ? 5.5 : 4.5,
-                self ? 0xFFFFFFFF : 0xFFC8C8C8, 0xFF101010);
+                self ? 0xFFE53935 : 0xFFEF9A9A, 0xFF101010);
         head(c, skin, sx, sy, size, self ? 0xFFFFFFFF : 0xFF000000);
     }
 

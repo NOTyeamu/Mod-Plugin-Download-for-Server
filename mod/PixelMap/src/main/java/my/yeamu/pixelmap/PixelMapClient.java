@@ -427,9 +427,12 @@ public class PixelMapClient implements ClientModInitializer {
                 int bx = cx * 16 + x, bz = cz * 16 + z;
                 int y;
                 if (ceiling) {
-                    y = Math.min(120, w.getTopYInclusive());
+                    // Незер: бедрок-потолок не рисуем — спускаемся под него до первой пустоты и берём её пол
+                    int top = Math.min(120, w.getTopYInclusive());
+                    y = top;
                     while (y > bottom && !c.getBlockState(p.set(bx, y, bz)).isAir()) y--;
                     while (y > bottom && c.getBlockState(p.set(bx, y, bz)).isAir()) y--;
+                    if (y <= bottom) y = top; // сплошная порода без пустот — показываем её
                 } else {
                     // MOTION_BLOCKING: цветы и трава не закрывают землю, листва и вода — закрывают
                     y = c.sampleHeightmap(Heightmap.Type.MOTION_BLOCKING, x, z);
@@ -456,7 +459,8 @@ public class PixelMapClient implements ClientModInitializer {
                 data.set(bx, bz, Registries.BLOCK.getRawId(st.getBlock()), col.id, y, depth);
             }
         try {
-            int ty = Math.max(bottom + 1, c.sampleHeightmap(Heightmap.Type.MOTION_BLOCKING, 8, 8));
+            int ty = ceiling ? Math.max(bottom + 1, data.height(cx * 16 + 8, cz * 16 + 8) + 1)
+                    : Math.max(bottom + 1, c.sampleHeightmap(Heightmap.Type.MOTION_BLOCKING, 8, 8));
             p.set(cx * 16 + 8, ty, cz * 16 + 8);
             data.setTints(cx, cz, BiomeColors.getGrassColor(w, p), BiomeColors.getFoliageColor(w, p), BiomeColors.getWaterColor(w, p));
         } catch (Exception ignored) {

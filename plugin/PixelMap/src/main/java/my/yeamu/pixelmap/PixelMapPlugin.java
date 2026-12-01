@@ -500,12 +500,13 @@ public final class PixelMapPlugin extends JavaPlugin implements Listener, Plugin
                 return true;
             }
             reloadConfig();
+            load(); // points.json можно заменить на работающем сервере и сделать /pixelmap reload
             schedulePlayers();
             for (UUID id : new ArrayList<>(ready)) {
                 Player p = Bukkit.getPlayer(id);
                 if (p != null) hello(p);
             }
-            s.sendMessage("§aPixelMap: конфиг перезагружен");
+            s.sendMessage("§aPixelMap: конфиг и точки перезагружены (точек: " + points.size() + ")");
             return true;
         }
         int pub = (int) points.values().stream().filter(p -> p.pub).count();

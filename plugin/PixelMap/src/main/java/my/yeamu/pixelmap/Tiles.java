@@ -180,7 +180,7 @@ final class Tiles {
         int y = 120;
         while (y > minY && !s.getBlockType(x, y, z).isAir()) y--;
         while (y > minY && s.getBlockType(x, y, z).isAir()) y--;
-        return y;
+        return y > minY ? y : 120; // сплошная порода без пустот — показываем её, а не бедрок
     }
 
     static JsonObject encode(World w, ChunkSnapshot s) {
