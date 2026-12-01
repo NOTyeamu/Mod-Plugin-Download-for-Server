@@ -128,6 +128,13 @@ final class Requests implements Listener {
         return p;
     }
 
+    /** Есть ли у игрока неотвеченный запрос по этому сундуку. */
+    boolean hasPending(UUID requester, String containerKey) {
+        for (ItemRequest r : pending.values())
+            if (r.requester.equals(requester) && r.containerKey.equals(containerKey)) return true;
+        return false;
+    }
+
     List<ItemRequest> pendingFor(UUID owner) {
         List<ItemRequest> list = new ArrayList<>();
         for (ItemRequest r : pending.values()) if (r.owner.equals(owner)) list.add(r);
@@ -228,6 +235,7 @@ final class Requests implements Listener {
             notify(req, PixelTheme.SUCCESS, PixelIcon.UNLOCK, "&aДоступ разрешён!",
                     "&f" + owner.getName() + " &7разрешил забрать предметы.\n&7Откройте сундук и нажмите &a«Забрать»&7.\n&8Действует " + left(until));
         }
+        plugin.chests().refreshFor(r.requester);
     }
 
     void deny(Player owner, int id) {
@@ -240,6 +248,7 @@ final class Requests implements Listener {
             req.playSound(req.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.7f, 1f);
             notify(req, PixelTheme.ERROR, PixelIcon.LOCK, "&cВ доступе отказано", "&f" + owner.getName() + " &7не разрешил взять предметы.");
         }
+        plugin.chests().refreshFor(r.requester);
     }
 
     /** Забрать по разовому разрешению: ровно разрешённое (или меньше, если в сундуке уже нет). */
