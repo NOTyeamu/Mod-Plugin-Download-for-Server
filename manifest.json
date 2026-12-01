@@ -1,6 +1,6 @@
 {
-  "version": 14,
-  "generated": "2026-11-30T18:53:36Z",
+  "version": 15,
+  "generated": "2026-12-01T08:45:44Z",
   "format": 1,
   "minecraft": "1.21.11",
   "modsync": {
@@ -41,11 +41,11 @@
     {
       "id": "pixelchest",
       "name": "PixelChest",
-      "version": "1.0.0",
-      "file": "PixelChest-1.0.0.jar",
-      "url": "https://yeamu.my.id/downloads/PixelChest-1.0.0.jar",
-      "sha256": "4969a7d83fbf7b97c843724e3ab72c0554bc7f289c61b6056339aeb2fc69c421",
-      "size": 25632,
+      "version": "1.1.0",
+      "file": "PixelChest-1.1.0.jar",
+      "url": "https://yeamu.my.id/downloads/PixelChest-1.1.0.jar",
+      "sha256": "f988240db41f43bac9a457e93c63a15d9ff6b5de80669bc22a2730691d5e2e64",
+      "size": 34174,
       "description": "Меню сбоку окна чужого сундука: попросить предметы у владельца (для PixelGuard)"
     },
     {
@@ -86,5 +86,5 @@
     }
   ],
   "optional": [],
-  "modsHash": "78609f1481d251baacdccc37463014791f568003501e06a56c66711d34fbbb8f"
+  "modsHash": "76b27733f3655f46a5225da9f882439400c820622a7939a89cf45dab1bc48aea"
 }

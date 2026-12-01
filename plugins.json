@@ -1,6 +1,6 @@
 {
-  "version": 12,
-  "generated": "2026-11-30T18:53:36Z",
+  "version": 13,
+  "generated": "2026-12-01T08:45:44Z",
   "format": 1,
   "minecraft": "1.21.11",
   "plugins": [
@@ -57,11 +57,11 @@
     {
       "id": "pixelguard",
       "name": "PixelGuard",
-      "version": "1.1.1",
-      "file": "PixelGuard-1.1.1.jar",
-      "url": "https://yeamu.my.id/downloads/PixelGuard-1.1.1.jar",
-      "sha256": "3551ad5b674b4d905b206dee1ab6a0eff7f8ed06fbc1208e1dae63fef52d5a99",
-      "size": 135202,
+      "version": "1.2.0",
+      "file": "PixelGuard-1.2.0.jar",
+      "url": "https://yeamu.my.id/downloads/PixelGuard-1.2.0.jar",
+      "sha256": "42a75f7ddf10bdcd356216ac231f83fdf926ef69a728e1f3fcfbfbd9dfe114df",
+      "size": 141413,
       "description": "Умный автоприват: запросы предметов из сундуков, стройка на время, восстановление после взрывов (PixelUI)"
     }
   ],
