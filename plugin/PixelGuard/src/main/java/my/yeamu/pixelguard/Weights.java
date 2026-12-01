@@ -112,7 +112,7 @@ final class Weights {
                 || n.contains("TORCH") || n.contains("LANTERN")
                 || n.equals("IRON_BLOCK") || n.equals("GOLD_BLOCK") || n.equals("DIAMOND_BLOCK") || n.equals("EMERALD_BLOCK")
                 || n.equals("NETHERITE_BLOCK") || n.equals("REDSTONE_LAMP") || n.endsWith("_CANDLE") || n.equals("CANDLE")) return 2;
-        if (n.equals("COBBLESTONE") || n.equals("CHAIN")
+        if (n.equals("COBBLESTONE") || n.equals("MOSSY_COBBLESTONE") || n.equals("CHAIN")
                 || n.endsWith("_WALL") || n.equals("REDSTONE_WIRE") || n.equals("REPEATER") || n.equals("COMPARATOR")) return 1;
         return 0;
     }
@@ -124,13 +124,29 @@ final class Weights {
         return n.equals("RAIL") || n.endsWith("_RAIL") ? 2 : 0;
     }
 
+    /**
+     * Вес «мощёной» дороги: верхний блок под открытым небом, по которому ходят. Булыжник, каменный кирпич,
+     * доски, полублоки, бетон, гладкий камень, гравий — 1 за блок (гравий в гравийных биомах и на берегах — 0).
+     * Порог «дороги» в чанке — detect.edge-score, т.е. несколько блоков подряд, а не одна плитка.
+     */
+    static int paving(Material m, boolean gravelBiome) {
+        if (m == null) return 0;
+        String n = m.name();
+        if (n.equals("GRAVEL")) return gravelBiome ? 0 : 1;
+        if (n.equals("COBBLESTONE") || n.equals("MOSSY_COBBLESTONE") || n.equals("COBBLED_DEEPSLATE")
+                || n.endsWith("_PLANKS") || n.endsWith("_SLAB") || n.endsWith("_STAIRS") || n.contains("BRICK")
+                || n.startsWith("POLISHED_") || n.equals("SMOOTH_STONE") || n.endsWith("_CONCRETE")
+                || n.contains("TILES") || n.equals("PACKED_MUD") || n.startsWith("CHISELED_STONE")) return 1;
+        return 0;
+    }
+
     /** Вес «огорода»: вспаханная земля и посевы. */
     static int farm(Material m) {
         if (m == Material.FARMLAND) return 2;
         String n = m.name();
         if (n.equals("WHEAT") || n.equals("CARROTS") || n.equals("POTATOES") || n.equals("BEETROOTS")
                 || n.equals("TORCHFLOWER_CROP") || n.equals("PITCHER_CROP") || n.equals("MELON_STEM")
-                || n.equals("PUMPKIN_STEM") || n.startsWith("ATTACHED_")) return 1;
+                || n.equals("PUMPKIN_STEM") || n.startsWith("ATTACHED_") || n.endsWith("_SAPLING")) return 1;
         return 0;
     }
 }

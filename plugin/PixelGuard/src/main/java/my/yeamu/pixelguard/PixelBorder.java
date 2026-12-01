@@ -44,7 +44,7 @@ final class PixelBorder {
     }
 
     /** Не тянуть стойку выше этого: над обрывом линия просто обрывается. */
-    private static final int MAX_POST = 12;
+    private static final int MAX_POST = 32;
 
     /**
      * Добавляет вертикальные стойки там, где соседние куски линии лежат на разной высоте

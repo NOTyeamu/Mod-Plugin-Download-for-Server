@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Боковое меню у окна чужого сундука (справа от окна; если места нет — слева).
+ * Боковое меню у окна чужого сундука — всегда справа от окна (на узком экране — у правого края поверх).
  * Состояние (что выбрано, ждём ли ответа, есть ли разрешение) приходит с сервера,
  * мод только рисует его и шлёт нажатия кнопок. Клики по предметам обрабатывает сервер:
  * ЛКМ +1, ПКМ −1, Shift+ЛКМ — вся стопка, Shift+ПКМ — убрать.
@@ -40,7 +40,7 @@ import java.util.Map;
 final class ChestPanel {
 
     private static final Theme THEME = Theme.DARK;
-    private static final int MIN_W = 100, MAX_W = 160;
+    private static final int MIN_W = 118, MAX_W = 170;
     private static final int PAD = 7;
     private static final int BTN_H = 18;
     private static final int GAP = 3;
@@ -156,16 +156,13 @@ final class ChestPanel {
         HandledScreenAccessor acc = (HandledScreenAccessor) hs;
         int sx = acc.pixelchest$x(), sy = acc.pixelchest$y(), sw = acc.pixelchest$width(), sh = acc.pixelchest$height();
 
-        // Справа от окна; не хватает места — слева; совсем узкий экран — у правого края поверх
-        int freeR = hs.width - (sx + sw) - 6, freeL = sx - 6;
+        // Всегда справа от окна; если справа тесно — у правого края экрана (поверх края окна)
+        int freeR = hs.width - (sx + sw) - 6;
         if (freeR >= MIN_W) {
             pw = Math.min(MAX_W, freeR);
             px = sx + sw + 4;
-        } else if (freeL >= MIN_W) {
-            pw = Math.min(MAX_W, freeL);
-            px = sx - 4 - pw;
         } else {
-            pw = Math.min(120, hs.width - 4);
+            pw = Math.min(MIN_W + 12, hs.width - 4);
             px = hs.width - pw - 2;
         }
 
@@ -250,30 +247,76 @@ final class ChestPanel {
         };
     }
 
-    /** Строка подсказки: одна-две пиксельные иконки и пояснение. */
-    private static Row hint(String[] icons, String value, int valueColor, String label) {
-        TextRenderer tr = MinecraftClient.getInstance().textRenderer;
-        return new Row() {
-            public int h() { return 13; }
+    /** Ширина пиксельной иконки (у подсказок мыши и Shift свой размер). */
+    private static int iconW(String id) {
+        String[] rows = my.yeamu.pixelchest.render.PixelIcons.get(id);
+        return rows == null ? 8 : rows[0].length();
+    }
 
-            public void draw(DrawContext c, int x, int y, int w) {
+    /** Строка подсказки: одна-две пиксельные иконки и пояснение с переносом по словам. */
+    private static Row hint(String[] icons, String value, int valueColor, String label, int w) {
+        TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+        int plus = tr.getWidth("+") + 2;
+        int iw = 0;
+        for (int i = 0; i < icons.length; i++) iw += iconW(icons[i]) + (i > 0 ? plus : 0);
+        int tx = Math.max(30, iw + 5);
+        Text line = value.isEmpty()
+                ? Text.literal(label).styled(st -> st.withColor(THEME.text() & 0xFFFFFF))
+                : Text.literal(value).styled(st -> st.withColor(valueColor & 0xFFFFFF))
+                    .append(Text.literal(" " + label).styled(st -> st.withColor(THEME.text() & 0xFFFFFF)));
+        List<OrderedText> lines = tr.wrapLines(line, Math.max(20, w - tx));
+        int h = Math.max(13, lines.size() * 10 + 3);
+        return new Row() {
+            public int h() { return h; }
+
+            public void draw(DrawContext c, int x, int y, int ww) {
                 int ix = x;
                 for (int i = 0; i < icons.length; i++) {
                     if (i > 0) {
-                        c.drawText(tr, "+", ix, y + 1, GRAY, THEME.shadow());
-                        ix += tr.getWidth("+") + 1;
+                        c.drawText(tr, "+", ix + 1, y + 1, GRAY, THEME.shadow());
+                        ix += plus;
                     }
-                    String[] rows = my.yeamu.pixelchest.render.PixelIcons.get(icons[i]);
                     Pixel.icon(c, icons[i], ix, y, 1, THEME.accent(), 1f);
-                    ix += (rows == null ? 8 : rows[0].length()) + 1;
+                    ix += iconW(icons[i]);
                 }
-                int tx = x + 33;
-                if (!value.isEmpty()) {
-                    c.drawText(tr, value, tx, y + 1, valueColor, THEME.shadow());
-                    tx += tr.getWidth(value) + 4;
+                int ly = y + 1;
+                for (OrderedText l : lines) {
+                    c.drawText(tr, l, x + tx, ly, THEME.text(), THEME.shadow());
+                    ly += 10;
                 }
-                c.drawText(tr, tr.trimToWidth(label, Math.max(0, x + w - tx)), tx, y + 1,
-                        value.isEmpty() ? valueColor : THEME.text(), THEME.shadow());
+            }
+        };
+    }
+
+    /**
+     * Шаг инструкции: номер в квадратике (готово — галочка), иконка и текст.
+     * state: 0 — ещё впереди (серый), 1 — сейчас (жёлтый), 2 — сделано (зелёный).
+     */
+    private static Row step(int n, String icon, String s, int state, int w) {
+        TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+        int tx = 24;
+        int color = state == 1 ? THEME.title() : state == 2 ? GREEN : GRAY;
+        List<OrderedText> lines = tr.wrapLines(StringVisitable.plain(s), Math.max(20, w - tx));
+        int h = Math.max(12, lines.size() * 10 + 2);
+        return new Row() {
+            public int h() { return h; }
+
+            public void draw(DrawContext c, int x, int y, int ww) {
+                int badge = state == 1 ? YELLOW : state == 2 ? GREEN : 0xFF4E4E4E;
+                c.fill(x, y, x + 11, y + 11, 0xFF000000);
+                c.fill(x + 1, y + 1, x + 10, y + 10, badge);
+                if (state == 2) {
+                    Pixel.icon(c, "check", x + 2, y + 2, 1, GREEN, 1f);
+                } else {
+                    String d = String.valueOf(n);
+                    c.drawText(tr, d, x + 6 - tr.getWidth(d) / 2, y + 2, state == 1 ? 0xFF000000 : 0xFFDDDDDD, false);
+                }
+                Pixel.icon(c, icon, x + 13, y + 2, 1, state == 0 ? GRAY : THEME.accent(), state == 0 ? 0.6f : 1f);
+                int ly = y + 2;
+                for (OrderedText l : lines) {
+                    c.drawText(tr, l, x + tx, ly, color, THEME.shadow());
+                    ly += 10;
+                }
             }
         };
     }
@@ -306,7 +349,7 @@ final class ChestPanel {
         if (!pass.isEmpty()) {
             head.add(text("check", "Владелец разрешил" + (passLeft.isEmpty() ? ":" : " (ещё " + passLeft + "):"), GREEN, w));
             for (PassItem it : pass) items.add(item(stackOf(it.id()), it.name(), it.amount(), w));
-            tail.add(text("take", "Нажмите «Забрать» — предметы попадут в инвентарь.", THEME.text(), w));
+            tail.add(text(null, "Предметы попадут в ваш инвентарь.", GRAY, w));
             tail.add(gap(4));
         } else if (!selected.isEmpty()) {
             head.add(text(null, "Вы выбрали:", THEME.title(), w));
@@ -314,19 +357,25 @@ final class ChestPanel {
             for (Map.Entry<Integer, Integer> e : selected.entrySet()) {
                 items.add(item(stackAt(chestSlots, e.getKey()), "?", e.getValue(), w));
             }
-            tail.add(text("mail", "Нажмите «Запросить» — владелец увидит список с картинками.", GRAY, w));
-            tail.add(gap(4));
+            tail.add(gap(2));
         }
 
-        // Как выбирать — всегда внизу, чтобы было понятно, что делать
+        // Инструкция по шагам — всегда внизу: где вы сейчас и что делать дальше
+        int cur = !pass.isEmpty() ? 4 : pending ? 3 : !selected.isEmpty() ? 2 : 1;
         List<Row> legend = new ArrayList<>();
-        if (pass.isEmpty()) {
-            legend.add(text(null, selected.isEmpty() ? "Кликайте по предметам сундука:" : "Изменить выбор:", THEME.title(), w));
-            legend.add(hint(new String[]{"mouse_l"}, "+1", GREEN, "предмет"));
-            legend.add(hint(new String[]{"mouse_r"}, "−1", RED, "предмет"));
-            legend.add(hint(new String[]{"shift", "mouse_l"}, "", GREEN, "вся стопка"));
-            legend.add(hint(new String[]{"shift", "mouse_r"}, "", RED, "убрать всё"));
+        legend.add(separator());
+        legend.add(text(null, "Как попросить предметы:", THEME.title(), w));
+        legend.add(gap(2));
+        legend.add(step(1, "cursor", "Выберите предметы в сундуке", st(1, cur), w));
+        if (cur <= 2) {
+            legend.add(hint(new String[]{"mouse_l"}, "+1", GREEN, "ЛКМ — добавить", w));
+            legend.add(hint(new String[]{"mouse_r"}, "−1", RED, "ПКМ — убрать", w));
+            legend.add(hint(new String[]{"shift", "mouse_l"}, "", GREEN, "вся стопка", w));
+            legend.add(hint(new String[]{"shift", "mouse_r"}, "", RED, "сбросить", w));
         }
+        legend.add(step(2, "mail", "Нажмите «Запросить»", st(2, cur), w));
+        legend.add(step(3, "wait", "Владелец разрешит или откажет", st(3, cur), w));
+        legend.add(step(4, "take", "Нажмите «Забрать»", st(4, cur), w));
 
         int fixed = 0;
         for (List<Row> l : List.of(top, head, tail, legend)) for (Row r : l) fixed += r.h();
@@ -346,6 +395,10 @@ final class ChestPanel {
         out.addAll(tail);
         out.addAll(legend);
         return out;
+    }
+
+    private static int st(int n, int cur) {
+        return n < cur ? 2 : n == cur ? 1 : 0;
     }
 
     private static ItemStack stackOf(String id) {

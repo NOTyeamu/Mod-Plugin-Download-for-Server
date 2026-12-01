@@ -139,11 +139,17 @@ public final class PixelGuardPlugin extends JavaPlugin {
         return t == null ? PixelTheme.DARK : t;
     }
 
-    /** Старые конфиги: светлая тема stone выбивалась из остальных меню — переводим на общую тёмную. */
+    /**
+     * Старые конфиги: светлая тема stone выбивалась из остальных меню — переводим на общую тёмную (v2);
+     * поиск построек смотрел слишком близко — радиус 3 → 5 (v3). Новые ключи берутся из config.yml в jar.
+     */
     private void migrateConfig() {
-        if (getConfig().getInt("config-version", 1) >= 2) return;
+        // isSet не смотрит на значения по умолчанию из jar: у старого конфига ключа нет — значит версия 1
+        int v = getConfig().isSet("config-version") ? getConfig().getInt("config-version", 1) : 1;
+        if (v >= 3) return;
         if ("stone".equalsIgnoreCase(getConfig().getString("ui.theme", ""))) getConfig().set("ui.theme", "dark");
-        getConfig().set("config-version", 2);
+        if (getConfig().getInt("detect.radius", 5) <= 3) getConfig().set("detect.radius", 5);
+        getConfig().set("config-version", 3);
         saveConfig();
     }
 

@@ -154,7 +154,7 @@ final class BorderView implements Listener {
         if (after == null) {
             text = plugin.msg("leave", "&7Свободная земля");
             icon = PixelIcon.GLOBE;
-            theme = PixelTheme.STONE;
+            theme = PixelTheme.DARK;
         } else if (after.equals(p.getUniqueId())) {
             text = plugin.msg("enter-own", "&aВаша территория");
             icon = PixelIcon.HOME;

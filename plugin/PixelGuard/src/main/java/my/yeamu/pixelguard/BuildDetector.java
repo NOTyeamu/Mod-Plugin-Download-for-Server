@@ -139,7 +139,7 @@ final class BuildDetector implements Listener {
     private void scan(Player p, Location at, boolean manual) {
         if (!scanning.add(p.getUniqueId())) return;
         World w = at.getWorld();
-        int radius = Math.max(1, Math.min(6, plugin.getConfig().getInt("detect.radius", 4)));
+        int radius = Math.max(1, Math.min(6, plugin.getConfig().getInt("detect.radius", 5)));
         int pcx = at.getBlockX() >> 4, pcz = at.getBlockZ() >> 4;
         UUID id = p.getUniqueId();
         Map<String, ChunkSnapshot> snaps = new HashMap<>();
@@ -201,9 +201,30 @@ final class BuildDetector implements Listener {
         }
     }
 
+    /** Биом, где гравий лежит сам по себе (не считать его дорогой). */
+    @SuppressWarnings("deprecation")
+    private static boolean gravelBiome(ChunkSnapshot s, int y) {
+        try {
+            String b = s.getBiome(8, y, 8).getKey().getKey();
+            return b.contains("gravel") || b.contains("shore") || b.contains("beach") || b.contains("river")
+                    || b.contains("ocean") || b.contains("windswept") || b.contains("peaks") || b.contains("slopes");
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /** Вертикальное бревно (ствол дерева или столб сруба). */
+    private static boolean upLog(ChunkSnapshot s, Material m, int x, int y, int z) {
+        String n = m.name();
+        if (!(n.endsWith("_LOG") || n.endsWith("_WOOD")) || n.startsWith("STRIPPED_")) return false;
+        BlockData d = s.getBlockData(x, y, z);
+        return !(d instanceof Orientable o) || o.getAxis() == Axis.Y;
+    }
+
     /** Очки чанка: [стройка, дорога, огород, поляна]. */
     private static int[] score(ChunkSnapshot s, int minY) {
         int build = 0, road = 0, farm = 0, stumps = 0, flatLogs = 0, treeTop = 0, waterTop = 0, sumTop = 0;
+        boolean gravelOk = gravelBiome(s, s.getHighestBlockYAt(8, 8));
         for (int x = 0; x < 16; x++)
             for (int z = 0; z < 16; z++) {
                 int top = s.getHighestBlockYAt(x, z);
@@ -211,9 +232,28 @@ final class BuildDetector implements Listener {
                 Material t0 = s.getBlockType(x, top, z);
                 if (tree(t0) || top > minY && tree(s.getBlockType(x, top - 1, z))) treeTop++;
                 if (t0 == Material.WATER || t0 == Material.ICE) waterTop++;
+                // Мощёная дорога: «пол» под открытым небом (под травой/снегом/факелом), не под водой
+                int fy = top;
+                while (fy > minY && !s.getBlockType(x, fy, z).isSolid() && s.getBlockType(x, fy, z) != Material.WATER) fy--;
+                Material floor = s.getBlockType(x, fy, z);
+                if (floor.isSolid()) road += Weights.paving(floor, gravelOk);
                 Material below = Material.AIR;
-                for (int y = minY; y <= top; y++) {
-                    Material m = s.getBlockType(x, y, z);
+                // Столбы сруба: вертикальные брёвна, на которых стоит крыша/пол или которые стоят на фундаменте.
+                // У дерева сверху листва, снизу земля — оно не в счёт.
+                int logRun = 0, logRunY = 0;
+                Material logBase = Material.AIR;
+                for (int y = minY; y <= top + 1; y++) {
+                    Material m = y <= top ? s.getBlockType(x, y, z) : Material.AIR;
+                    if (upLog(s, m, x, y, z) && y <= top) {
+                        if (logRun == 0) { logBase = below; logRunY = y; }
+                        logRun++;
+                    } else if (logRun > 0) {
+                        boolean roofed = Weights.scan(m) >= 2 && !m.name().contains("TORCH");
+                        boolean founded = Weights.scan(logBase) >= 1 || logBase.name().endsWith("_PLANKS");
+                        if ((roofed || founded) && logRunY >= top - 16) build += logRun * 2;
+                        logRun = 0;
+                    }
+                    if (y > top) break;
                     if (!m.isAir()) {
                         int v = Weights.scan(m);
                         // Глубоко под землёй (шахты, данжи, крепости) — только явные «блоки базы»
@@ -250,14 +290,14 @@ final class BuildDetector implements Listener {
         int chunkScore = Math.max(1, plugin.getConfig().getInt("detect.chunk-score", 16));
         int minScore = Math.max(1, plugin.getConfig().getInt("detect.min-score", 60));
         int edgeScore = Math.max(1, plugin.getConfig().getInt("detect.edge-score", 4));
-        int expand = Math.max(0, plugin.getConfig().getInt("detect.expand-chunks", 2));
-        int roadMax = Math.max(expand, plugin.getConfig().getInt("detect.road-chunks", 6));
+        int expand = Math.max(0, plugin.getConfig().getInt("detect.expand-chunks", 3));
+        int roadMax = Math.max(expand, plugin.getConfig().getInt("detect.road-chunks", 10));
 
         // С чего начинаем: явная стройка рядом с игроком и все свои приваты в округе
         Map<String, Integer> depth = new HashMap<>();
         Deque<String> q = new ArrayDeque<>();
-        for (int dx = -1; dx <= 1; dx++)
-            for (int dz = -1; dz <= 1; dz++) {
+        for (int dx = -2; dx <= 2; dx++)
+            for (int dz = -2; dz <= 2; dz++) {
                 String k = (pcx + dx) + ":" + (pcz + dz);
                 int[] sc = score.get(k);
                 if (sc != null && core(sc, chunkScore) && depth.putIfAbsent(k, 0) == null) q.add(k);

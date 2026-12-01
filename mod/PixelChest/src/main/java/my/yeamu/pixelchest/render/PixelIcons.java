@@ -143,6 +143,16 @@ public final class PixelIcons {
                 "kyyokyyk",
                 "kyyyyyyk",
                 "kkkkkkkk"});
+        // Курсор над слотом — «выберите предмет в сундуке»
+        register("cursor", new String[]{
+                "kk......",
+                "kwk.....",
+                "kwwk....",
+                "kwwwk...",
+                "kwwwwk..",
+                "kwwkkkk.",
+                "kkk.hhhh",
+                "....hssh"});
         // ---- подсказки к управлению (не 8×8: рисуются по своим размерам)
         // Мышь: зелёная левая кнопка (+1)
         register("mouse_l", new String[]{
