@@ -185,7 +185,7 @@ final class GuardCommand implements TabExecutor {
     private void toggleBorder(Player p) {
         boolean v = plugin.border().toggle(p);
         plugin.claims().save();
-        plugin.requests().notify(p, v ? PixelTheme.SUCCESS : PixelTheme.STONE, PixelIcon.EYE,
+        plugin.requests().notify(p, v ? PixelTheme.SUCCESS : PixelTheme.DARK, PixelIcon.EYE,
                 v ? "&aГраница: всегда" : "&7Граница: по входу", v ? "&7Вы всегда видите границы рядом." : "&7Граница видна при входе на территорию.");
     }
 
