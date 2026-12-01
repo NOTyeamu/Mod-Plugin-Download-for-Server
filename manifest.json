@@ -1,6 +1,6 @@
 {
-  "version": 20,
-  "generated": "2026-12-01T14:36:08Z",
+  "version": 21,
+  "generated": "2026-12-01T15:02:21Z",
   "format": 1,
   "minecraft": "1.21.11",
   "modsync": {
@@ -51,11 +51,11 @@
     {
       "id": "pixelmap",
       "name": "PixelMap",
-      "version": "1.2.0",
-      "file": "PixelMap-1.2.0.jar",
-      "url": "https://yeamu.my.id/downloads/PixelMap-1.2.0.jar",
-      "sha256": "ba0a7300b9b906c7dae086741e7422efabcdc61477d8b7fb37af1424a00b620d",
-      "size": 91468,
+      "version": "1.3.0",
+      "file": "PixelMap-1.3.0.jar",
+      "url": "https://yeamu.my.id/downloads/PixelMap-1.3.0.jar",
+      "sha256": "b7b2793b9aab77fb309e663184fe1a7c9d9d803141e63960c59d2098fea60881",
+      "size": 88628,
       "description": "Карта мира на клавишу M: точки, телепорт, головы игроков, 3D вблизи (нужен плагин PixelMap)"
     },
     {
@@ -96,5 +96,5 @@
     }
   ],
   "optional": [],
-  "modsHash": "6b3a97e11064a1afb9a5e9c02613906dc82afd55f368cd2f4acd934c09bca5fb"
+  "modsHash": "b945863f8f09727c8fae49d0db6d2d1aac2fdbe5252b11f819edc38f312a96dd"
 }
