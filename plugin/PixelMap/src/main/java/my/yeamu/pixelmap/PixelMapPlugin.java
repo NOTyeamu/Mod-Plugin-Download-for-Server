@@ -22,6 +22,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.potion.PotionEffectType;
@@ -420,28 +421,50 @@ public final class PixelMapPlugin extends JavaPlugin implements Listener, Plugin
         }
         lastTp.put(p.getUniqueId(), System.currentTimeMillis());
         float yaw = p.getLocation().getYaw(), pitch = p.getLocation().getPitch();
-        w.getChunkAtAsync(pt.x >> 4, pt.z >> 4).thenAccept(ch -> {
-            Location to;
-            if (pt.surface) {
-                to = surface(w, pt.x, pt.z);
-                if (to == null) {
-                    lastTp.remove(p.getUniqueId());
-                    error(p, "Там нет земли — телепорт отменён");
-                    return;
-                }
-            } else {
-                to = new Location(w, pt.x + 0.5, pt.y, pt.z + 0.5);
+        UUID pid = p.getUniqueId();
+        // Чанк цели грузим асинхронно, а сам телепорт (в том числе в другой мир) — всегда в главном потоке
+        // обычным teleport(): так переход Обычный мир ⇄ Незер ⇄ Энд работает надёжно, а ошибки не теряются.
+        w.getChunkAtAsync(pt.x >> 4, pt.z >> 4).whenComplete((ch, err) -> Bukkit.getScheduler().runTask(this, () -> {
+            Player pl = Bukkit.getPlayer(pid);
+            if (pl == null || !pl.isOnline()) return;
+            if (err != null) {
+                getLogger().warning("Телепорт " + pl.getName() + " → " + pt.name + ": чанк не загружен: " + err);
+                lastTp.remove(pid);
+                error(pl, "Телепорт не удался: чанк не загрузился");
+                return;
             }
-            to.setYaw(yaw);
-            to.setPitch(pitch);
-            p.teleportAsync(to).thenAccept(ok -> {
-                if (ok) toast(p, PixelTheme.SUCCESS, "compass", "Телепорт", pt.name);
-                else {
-                    lastTp.remove(p.getUniqueId());
-                    error(p, "Телепорт не удался");
+            try {
+                Location to;
+                if (pt.surface) {
+                    to = surface(w, pt.x, pt.z);
+                    if (to == null) {
+                        lastTp.remove(pid);
+                        error(pl, "Там нет земли — телепорт отменён");
+                        return;
+                    }
+                } else {
+                    to = new Location(w, pt.x + 0.5, pt.y, pt.z + 0.5);
                 }
-            });
-        });
+                to.setYaw(yaw);
+                to.setPitch(pitch);
+                if (pl.isInsideVehicle()) pl.leaveVehicle();
+                if (pl.isSleeping()) pl.wakeup(false);
+                boolean ok = pl.teleport(to, PlayerTeleportEvent.TeleportCause.PLUGIN);
+                if (ok && pl.getWorld().equals(w)) {
+                    pl.setFallDistance(0);
+                    toast(pl, PixelTheme.SUCCESS, "compass", "Телепорт", pt.name);
+                } else {
+                    lastTp.remove(pid);
+                    getLogger().warning("Телепорт " + pl.getName() + " → " + pt.name + " (" + w.getName()
+                            + ") отменён сервером или другим плагином");
+                    error(pl, "Телепорт отменён сервером или другим плагином");
+                }
+            } catch (Exception e) {
+                lastTp.remove(pid);
+                getLogger().warning("Телепорт " + pl.getName() + " → " + pt.name + " не удался: " + e);
+                error(pl, "Телепорт не удался");
+            }
+        }));
     }
 
     /** Безопасная точка на поверхности: над верхним твёрдым блоком; в Незере — первая пустота под потолком. */
