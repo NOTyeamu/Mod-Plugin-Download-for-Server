@@ -21,6 +21,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.potion.PotionEffectType;
@@ -152,6 +153,8 @@ public final class PixelMapPlugin extends JavaPlugin implements Listener, Plugin
         if (o == null || !o.has("t")) return;
         String t = o.get("t").getAsString();
         if (t.equals("hello")) {
+            if (!ready.contains(p.getUniqueId()))
+                getLogger().info("PixelMap: мод карты у " + p.getName() + " (" + str(o, "v") + ")");
             hello(p);
             return;
         }
@@ -181,7 +184,34 @@ public final class PixelMapPlugin extends JavaPlugin implements Listener, Plugin
         return o != null && o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : "";
     }
 
+    /** Игроки, приславшие hello до того, как сервер узнал, что их клиент слушает канал. */
+    private final Set<UUID> pending = new HashSet<>();
+
+    /**
+     * Мод может поздороваться раньше, чем Paper обработает регистрацию канала клиентом, —
+     * тогда ответ молча теряется. Помечаем канал вручную (CraftPlayer#addChannel) и ждём регистрации.
+     */
+    private boolean ensureChannel(Player p) {
+        if (p.getListeningPluginChannels().contains(Link.CHANNEL)) return true;
+        try {
+            p.getClass().getMethod("addChannel", String.class).invoke(p, Link.CHANNEL);
+        } catch (Throwable ignored) {
+            // нет такого метода — дождёмся PlayerRegisterChannelEvent
+        }
+        return p.getListeningPluginChannels().contains(Link.CHANNEL);
+    }
+
+    @EventHandler
+    public void onRegisterChannel(PlayerRegisterChannelEvent e) {
+        if (Link.CHANNEL.equals(e.getChannel()) && pending.remove(e.getPlayer().getUniqueId())) hello(e.getPlayer());
+    }
+
     private void hello(Player p) {
+        if (!ensureChannel(p)) {
+            pending.add(p.getUniqueId());
+            return;
+        }
+        pending.remove(p.getUniqueId());
         if (!allowed(p)) {
             ready.remove(p.getUniqueId());
             JsonObject o = new JsonObject();
@@ -451,6 +481,7 @@ public final class PixelMapPlugin extends JavaPlugin implements Listener, Plugin
     public void onQuit(PlayerQuitEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         ready.remove(id);
+        pending.remove(id);
         open.remove(id);
         tiles.cancel(id);
     }

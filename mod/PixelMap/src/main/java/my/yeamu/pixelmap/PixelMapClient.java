@@ -52,9 +52,11 @@ public class PixelMapClient implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger("PixelMap");
     static String version = "?";
     static KeyBinding OPEN;
+    /** Своя категория в «Управление → Привязки клавиш»: там клавишу карты можно сменить. */
+    static final KeyBinding.Category CATEGORY = KeyBinding.Category.create(Identifier.of("pixelmap", "main"));
 
     // ---- состояние, полученное от сервера
-    static boolean welcomed;
+    static boolean welcomed, denied;
     static String denyReason = "";
     static String worldName = "";
     static String worldEnv = "normal";
@@ -65,7 +67,7 @@ public class PixelMapClient implements ClientModInitializer {
     static long playersTime;
 
     static MapData data;
-    private static boolean helloSent;
+    private static int helloTries, helloWait;
     private static final ArrayDeque<long[]> scanQueue = new ArrayDeque<>();
     private static final Set<Long> queued = new HashSet<>();
     static final Set<Long> requested = new HashSet<>();
@@ -99,12 +101,13 @@ public class PixelMapClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(PixelMapClient::reset));
 
         OPEN = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.pixelmap.open", InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_M, KeyBinding.Category.MISC));
+                GLFW.GLFW_KEY_M, CATEGORY));
 
         ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> queueScan(chunk.getPos().x, chunk.getPos().z));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (OPEN.wasPressed()) openMap(client);
+            retryHello(client);
             scanTick(client);
         });
     }
@@ -114,10 +117,16 @@ public class PixelMapClient implements ClientModInitializer {
     static void openMap(MinecraftClient client) {
         if (client.player == null || client.currentScreen != null) return;
         if (!welcomed) {
-            String why = denyReason.isEmpty()
-                    ? "На этом сервере нет плагина PixelMap — карта здесь не работает."
-                    : denyReason;
-            PixelUI.notify("Карта недоступна", why);
+            if (denied) {
+                PixelUI.notify("Карта недоступна", denyReason.isEmpty() ? "Сервер запретил карту." : denyReason);
+            } else if (ClientPlayNetworking.canSend(MapPayload.ID)) {
+                // плагин есть, но ещё не ответил — здороваемся заново
+                helloTries = 0;
+                hello();
+                PixelUI.notify("Карта подключается", "Сервер с PixelMap ещё не ответил — нажмите ещё раз через секунду.");
+            } else {
+                PixelUI.notify("Карта недоступна", "На этом сервере нет плагина PixelMap — карта здесь не работает.");
+            }
             return;
         }
         client.setScreen(new MapScreen());
@@ -125,9 +134,17 @@ public class PixelMapClient implements ClientModInitializer {
 
     // ------------------------------------------------------------------ сеть
 
+    /** Пока сервер не ответил welcome/deny — повторяем hello раз в 3 секунды (до 20 раз). */
+    private static void retryHello(MinecraftClient client) {
+        if (welcomed || denied || client.player == null || client.getNetworkHandler() == null) return;
+        if (helloTries >= 20 || --helloWait > 0) return;
+        hello();
+    }
+
     private static void hello() {
-        if (helloSent || !ClientPlayNetworking.canSend(MapPayload.ID)) return;
-        helloSent = true;
+        if (welcomed || !ClientPlayNetworking.canSend(MapPayload.ID)) return;
+        helloTries++;
+        helloWait = 60;
         JsonObject o = new JsonObject();
         o.addProperty("t", "hello");
         o.addProperty("v", version);
@@ -135,8 +152,10 @@ public class PixelMapClient implements ClientModInitializer {
     }
 
     private static void reset() {
-        helloSent = false;
+        helloTries = 0;
+        helloWait = 0;
         welcomed = false;
+        denied = false;
         denyReason = "";
         worldName = "";
         points.clear();
@@ -224,12 +243,15 @@ public class PixelMapClient implements ClientModInitializer {
                     admin = o.get("admin").getAsBoolean();
                     serverTiles = o.get("tiles").getAsBoolean();
                     maxName = o.get("maxName").getAsInt();
+                    if (!welcomed) LOG.info("PixelMap: сервер разрешил карту (плагин {})", o.has("v") ? o.get("v").getAsString() : "?");
                     welcomed = true;
+                    denied = false;
                     denyReason = "";
                     switchWorld(mc, name);
                 }
                 case "deny" -> {
                     welcomed = false;
+                    denied = true;
                     denyReason = o.has("reason") ? o.get("reason").getAsString() : "";
                     if (mc.currentScreen instanceof MapScreen || mc.currentScreen instanceof EditScreen) mc.setScreen(null);
                 }

@@ -9,6 +9,7 @@ import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.PlayerSkinDrawer;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.option.KeybindsScreen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.PlayerListEntry;
@@ -417,7 +418,8 @@ public class MapScreen extends Screen {
     }
 
     private void drawHint(DrawContext c) {
-        String h = "ЛКМ — двигать · колесо — масштаб · ПКМ — новая точка · 2×ЛКМ по точке — телепорт · Пробел — к себе";
+        String h = "ЛКМ — двигать · колесо — масштаб · ПКМ — новая точка · 2×ЛКМ по точке — телепорт · Пробел — к себе · "
+                + PixelMapClient.OPEN.getBoundKeyLocalizedText().getString() + " — закрыть";
         String t = textRenderer.trimToWidth(h, mx1 - 20);
         int w = textRenderer.getWidth(t);
         int x = (mx0 + mx1 - w) / 2, y = height - 14;
@@ -436,9 +438,11 @@ public class MapScreen extends Screen {
         Pixel.panel(c, px, py, pw, ph, THEME, 1f);
         Pixel.icon(c, "map", px + 8, py + 7, 2, THEME.accent(), 1f);
         c.drawText(textRenderer, "Карта мира", px + 28, py + 7, 0xFFFFFFFF, true);
-        c.drawText(textRenderer, textRenderer.trimToWidth(PixelMapClient.dimensionLabel() + " · " + PixelMapClient.worldName, pw - 36),
+        c.drawText(textRenderer, textRenderer.trimToWidth(PixelMapClient.dimensionLabel() + " · " + PixelMapClient.worldName, pw - 56),
                 px + 28, py + 17, 0xFF9A9A9A, false);
         Pixel.separator(c, px + 4, px + pw - 4, py + 28, THEME, 1f);
+        // шестерёнка — сменить клавишу карты (стандартное окно «Привязки клавиш»)
+        button(c, mouseX, mouseY, new Btn(px + pw - 24, py + 6, 18, 18, "", "gear", 0xFF3A3A3A, true, this::openKeybinds));
 
         // вкладки
         String[] tabs = {"Все", "Мои", "Общие"};
@@ -521,6 +525,10 @@ public class MapScreen extends Screen {
             cx = w.x + 0.5;
             cz = w.z + 0.5;
         }
+    }
+
+    private void openKeybinds() {
+        if (client != null) client.setScreen(new KeybindsScreen(this, client.options));
     }
 
     private void teleport(Waypoint w) {
@@ -636,6 +644,10 @@ public class MapScreen extends Screen {
     public boolean mouseClicked(Click click, boolean doubled) {
         double mx = click.x(), my = click.y();
         int b = click.button();
+        if (b > 1 && PixelMapClient.OPEN.matchesMouse(click)) {
+            close();
+            return true;
+        }
         for (Btn bt : buttons) {
             if (bt.in(mx, my)) {
                 if (bt.active() && b == 0) {
