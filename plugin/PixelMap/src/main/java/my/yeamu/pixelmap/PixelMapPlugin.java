@@ -395,7 +395,13 @@ public final class PixelMapPlugin extends JavaPlugin implements Listener, Plugin
 
     private void teleport(Player p, String id) {
         Point pt = points.get(id);
-        if (pt == null || !visible(p, pt)) return;
+        if (pt == null || !visible(p, pt)) {
+            getLogger().info("Телепорт " + p.getName() + ": точка " + id + " не найдена или недоступна");
+            error(p, "Точка не найдена — откройте карту заново");
+            return;
+        }
+        getLogger().info("Телепорт " + p.getName() + " → «" + pt.name + "» (" + pt.world + " " + pt.x + " " + pt.y + " " + pt.z
+                + "), сейчас в " + p.getWorld().getName());
         if (!getConfig().getBoolean("teleport.enabled", true) || !p.hasPermission("pixelmap.teleport")) {
             error(p, "Телепорт по точкам выключен");
             return;
@@ -452,6 +458,7 @@ public final class PixelMapPlugin extends JavaPlugin implements Listener, Plugin
                 boolean ok = pl.teleport(to, PlayerTeleportEvent.TeleportCause.PLUGIN);
                 if (ok && pl.getWorld().equals(w)) {
                     pl.setFallDistance(0);
+                    getLogger().info("Телепорт " + pl.getName() + " → «" + pt.name + "» выполнен");
                     toast(pl, PixelTheme.SUCCESS, "compass", "Телепорт", pt.name);
                 } else {
                     lastTp.remove(pid);
