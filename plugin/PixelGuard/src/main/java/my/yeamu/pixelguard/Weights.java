@@ -76,7 +76,8 @@ final class Weights {
      * Вес блока для поиска уже готовой постройки (построенной до плагина). Природа (камень, земля, брёвна,
      * листва, руда) — 0, иначе любая гора набрала бы очки. 4 — «блоки базы» (сундук, печь, кровать, дверь…),
      * 2 — явно скрафченное (доски, ступени, полублоки, стекло, кирпич, шерсть, бетон, заборы, люки…),
-     * 1 — мелочи (факелы, фонари, булыжник).
+     * 2 — ещё факелы и фонари (в природе их почти нет), 1 — мелочи (булыжник, цепи, стены).
+     * Тропинки и рельсы считаются отдельно — {@link #road}, грядки и посевы — {@link #farm}.
      */
     static int scan(Material m) {
         int[] t = scanTable;
@@ -107,11 +108,29 @@ final class Weights {
                 || n.endsWith("_SIGN") || n.equals("IRON_BARS") || n.contains("BRICK") || n.startsWith("STRIPPED_")
                 || n.startsWith("POLISHED_") || n.startsWith("SMOOTH_STONE") || n.equals("BOOKSHELF")
                 || n.endsWith("_BUTTON") || n.endsWith("_PRESSURE_PLATE") || n.equals("ITEM_FRAME") || n.equals("PAINTING")
-                || n.equals("HAY_BLOCK") || n.equals("FARMLAND") || n.equals("DIRT_PATH") || n.endsWith("RAIL")
+                || n.equals("HAY_BLOCK") || n.startsWith("POTTED_") || n.equals("SCAFFOLDING")
+                || n.contains("TORCH") || n.contains("LANTERN")
                 || n.equals("IRON_BLOCK") || n.equals("GOLD_BLOCK") || n.equals("DIAMOND_BLOCK") || n.equals("EMERALD_BLOCK")
                 || n.equals("NETHERITE_BLOCK") || n.equals("REDSTONE_LAMP") || n.endsWith("_CANDLE") || n.equals("CANDLE")) return 2;
-        if (n.contains("TORCH") || n.contains("LANTERN") || n.equals("COBBLESTONE") || n.equals("CHAIN")
+        if (n.equals("COBBLESTONE") || n.equals("CHAIN")
                 || n.endsWith("_WALL") || n.equals("REDSTONE_WIRE") || n.equals("REPEATER") || n.equals("COMPARATOR")) return 1;
+        return 0;
+    }
+
+    /** Вес «дороги»: тропинки лопатой и рельсы. */
+    static int road(Material m) {
+        if (m == Material.DIRT_PATH) return 3;
+        String n = m.name();
+        return n.equals("RAIL") || n.endsWith("_RAIL") ? 2 : 0;
+    }
+
+    /** Вес «огорода»: вспаханная земля и посевы. */
+    static int farm(Material m) {
+        if (m == Material.FARMLAND) return 2;
+        String n = m.name();
+        if (n.equals("WHEAT") || n.equals("CARROTS") || n.equals("POTATOES") || n.equals("BEETROOTS")
+                || n.equals("TORCHFLOWER_CROP") || n.equals("PITCHER_CROP") || n.equals("MELON_STEM")
+                || n.equals("PUMPKIN_STEM") || n.startsWith("ATTACHED_")) return 1;
         return 0;
     }
 }
