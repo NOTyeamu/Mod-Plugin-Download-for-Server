@@ -27,11 +27,60 @@ import java.util.UUID;
  */
 final class PixelBorder {
 
-    /** Кусок границы длиной в 1 блок. alongX — линия идёт вдоль X на границе z, иначе вдоль Z на границе x. */
-    record Seg(int x, int y, int z, boolean alongX, BlockData data) {
-        String key() {
-            return x + "," + y + "," + z + "," + (alongX ? 'x' : 'z') + "," + data.getMaterial().ordinal();
+    /**
+     * Кусок границы длиной в 1 блок. axis: 'x' — линия вдоль X на границе z, 'z' — вдоль Z на границе x,
+     * 'y' — вертикальная стойка высотой в 1 блок в углу (x, z): соединяет линии на разной высоте.
+     */
+    record Seg(int x, int y, int z, char axis, BlockData data) {
+        Seg(int x, int y, int z, boolean alongX, BlockData data) {
+            this(x, y, z, alongX ? 'x' : 'z', data);
         }
+
+        boolean alongX() { return axis == 'x'; }
+
+        String key() {
+            return x + "," + y + "," + z + "," + axis + "," + data.getMaterial().ordinal();
+        }
+    }
+
+    /** Не тянуть стойку выше этого: над обрывом линия просто обрывается. */
+    private static final int MAX_POST = 12;
+
+    /**
+     * Добавляет вертикальные стойки там, где соседние куски линии лежат на разной высоте
+     * (ступенька, склон, угол у стены): линия идёт по блоку вверх/вниз без разрывов. Работает и для углов.
+     */
+    static List<Seg> withPosts(List<Seg> segs) {
+        // угол (x,z) → куски, которые его касаются
+        Map<Long, List<Seg>> at = new HashMap<>();
+        for (Seg s : segs) {
+            if (s.axis() == 'y') continue;
+            at.computeIfAbsent(pack(s.x(), s.z()), k -> new ArrayList<>()).add(s);
+            if (s.axis() == 'x') at.computeIfAbsent(pack(s.x() + 1, s.z()), k -> new ArrayList<>()).add(s);
+            else at.computeIfAbsent(pack(s.x(), s.z() + 1), k -> new ArrayList<>()).add(s);
+        }
+        List<Seg> out = new ArrayList<>(segs);
+        for (var e : at.entrySet()) {
+            List<Seg> l = e.getValue();
+            if (l.size() < 2) continue;
+            Seg lo = l.get(0), hi = l.get(0);
+            for (Seg s : l) {
+                if (s.y() < lo.y()) lo = s;
+                if (s.y() > hi.y()) hi = s;
+            }
+            int h = hi.y() - lo.y();
+            if (h <= 0 || h > MAX_POST) continue;
+            int x = (int) (e.getKey() >> 32), z = (int) (long) e.getKey();
+            for (int y = lo.y(); y < hi.y(); y++) {
+                // два оттенка по очереди, как и у горизонтальных полосок
+                out.add(new Seg(x, y, z, 'y', ((y - lo.y()) & 1) == 0 ? lo.data() : hi.data()));
+            }
+        }
+        return out;
+    }
+
+    private static long pack(int x, int z) {
+        return ((long) x << 32) | (z & 0xFFFFFFFFL);
     }
 
     /** Пара оттенков для чередования. */
@@ -63,6 +112,7 @@ final class PixelBorder {
 
     /** Показать игроку ровно эти куски: новые появляются, лишние убираются, совпадающие остаются (без мерцания). */
     void render(Player p, List<Seg> segs) {
+        segs = withPosts(segs);
         UUID id = p.getUniqueId();
         World w = p.getWorld();
         if (worldOf.get(id) != w) {
@@ -92,8 +142,15 @@ final class PixelBorder {
         for (Seg s : toAdd) {
             Location loc = new Location(w, s.x(), s.y(), s.z());
             if (!w.isChunkLoaded(s.x() >> 4, s.z() >> 4)) continue;
-            Vector3f tr = s.alongX() ? new Vector3f(0f, 0.01f, -t / 2f) : new Vector3f(-t / 2f, 0.01f, 0f);
-            Vector3f sc = s.alongX() ? new Vector3f(1f, h, t) : new Vector3f(t, h, 1f);
+            Vector3f tr, sc;
+            if (s.axis() == 'y') {
+                // стойка: от верха нижней полоски до верха верхней, той же толщины
+                tr = new Vector3f(-t / 2f, 0.01f, -t / 2f);
+                sc = new Vector3f(t, 1f + h, t);
+            } else {
+                tr = s.alongX() ? new Vector3f(0f, 0.01f, -t / 2f) : new Vector3f(-t / 2f, 0.01f, 0f);
+                sc = s.alongX() ? new Vector3f(1f, h, t) : new Vector3f(t, h, 1f);
+            }
             BlockDisplay d = w.spawn(loc, BlockDisplay.class, e -> {
                 e.setPersistent(false);
                 e.setVisibleByDefault(false);
