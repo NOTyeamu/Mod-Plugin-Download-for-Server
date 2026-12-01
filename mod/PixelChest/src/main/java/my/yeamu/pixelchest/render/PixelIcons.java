@@ -143,6 +143,63 @@ public final class PixelIcons {
                 "kyyokyyk",
                 "kyyyyyyk",
                 "kkkkkkkk"});
+        // ---- подсказки к управлению (не 8×8: рисуются по своим размерам)
+        // Мышь: зелёная левая кнопка (+1)
+        register("mouse_l", new String[]{
+                ".kkkkkkk.",
+                "kgggkhhhk",
+                "kgggkhhhk",
+                "kgggkhhhk",
+                "kkkkkkkkk",
+                "khhhhhhhk",
+                "khhhhhhhk",
+                "khhhhhhsk",
+                ".khhhhsk.",
+                "..kkkkk.."});
+        // Мышь: красная правая кнопка (−1)
+        register("mouse_r", new String[]{
+                ".kkkkkkk.",
+                "khhhkrrrk",
+                "khhhkrrrk",
+                "khhhkrrrk",
+                "kkkkkkkkk",
+                "khhhhhhhk",
+                "khhhhhhhk",
+                "khhhhhhsk",
+                ".khhhhsk.",
+                "..kkkkk.."});
+        // Клавиша Shift: серая кнопка со стрелкой вверх
+        register("shift", new String[]{
+                ".kkkkkkkkk.",
+                "khhhhwhhhhk",
+                "khhhwwwhhhk",
+                "khhwwwwwhhk",
+                "khhhwwwhhhk",
+                "khhhwwwhhhk",
+                "khhhhhhhhhk",
+                "ksssssssssk",
+                "kmmmmmmmmmk",
+                ".kkkkkkkkk."});
+        // Песочные часы — «ждём ответа»
+        register("wait", new String[]{
+                "kkkkkkkk",
+                ".kyyyyk.",
+                "..kyyk..",
+                "...kk...",
+                "...kk...",
+                "..kwyk..",
+                ".kyyyyk.",
+                "kkkkkkkk"});
+        // Стрелка вниз в лоток — «забрать к себе»
+        register("take", new String[]{
+                "..kkkk..",
+                "..kggk..",
+                "..kggk..",
+                "kkkggkkk",
+                ".kggggk.",
+                "k.kggk.k",
+                "kk.kk.kk",
+                "kkkkkkkk"});
     }
 
     private PixelIcons() {}
