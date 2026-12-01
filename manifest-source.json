@@ -33,6 +33,13 @@
       "description": "Меню сбоку окна чужого сундука: попросить предметы у владельца (для PixelGuard)"
     },
     {
+      "id": "pixelmap",
+      "name": "PixelMap",
+      "version": "{pixelmap}",
+      "local": "downloads/PixelMap-{pixelmap}.jar",
+      "description": "Карта мира на клавишу M: точки, телепорт, головы игроков, 3D вблизи (нужен плагин PixelMap)"
+    },
+    {
       "id": "fabric-api",
       "name": "Fabric API",
       "version": "0.141.6+1.21.11",
@@ -109,6 +116,13 @@
       "version": "{pixelguard}",
       "local": "downloads/PixelGuard-{pixelguard}.jar",
       "description": "Умный автоприват: запросы предметов из сундуков, стройка на время, восстановление после взрывов (PixelUI)"
+    },
+    {
+      "id": "pixelmap",
+      "name": "PixelMap",
+      "version": "{pixelmap_paper}",
+      "local": "downloads/PixelMap-Paper-{pixelmap_paper}.jar",
+      "description": "Серверная часть карты PixelMap: точки игроков, общие точки, телепорт, тайлы карты"
     }
   ],
   "pluginsRemove": [

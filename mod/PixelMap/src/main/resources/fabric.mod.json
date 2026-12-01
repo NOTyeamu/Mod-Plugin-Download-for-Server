@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "pixelmap",
+  "version": "${version}",
+  "name": "PixelMap",
+  "description": "Карта всего мира на клавишу M в стиле PixelUI: точки (свои и публичные), телепорт двойным кликом, головы игроков, объёмный вид при приближении. Работает только на серверах с плагином PixelMap.",
+  "authors": [
+    "yeamu"
+  ],
+  "contact": {
+    "homepage": "https://yeamu.my.id",
+    "sources": "https://github.com/NOTyeamu/Mod-Plugin-Download-for-Server"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "my.yeamu.pixelmap.PixelMapClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*",
+    "pixelui": "*"
+  }
+}

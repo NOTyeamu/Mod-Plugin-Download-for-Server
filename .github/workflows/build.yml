@@ -1,4 +1,4 @@
-name: Сборка ModGate, ModSync, PixelUI, SkyIcon, PixelChest, PluginSync, PixelAuth, PixelGuard и NightVote
+name: Сборка ModGate, ModSync, PixelUI, SkyIcon, PixelChest, PixelMap, PluginSync, PixelAuth, PixelGuard и NightVote
 
 on:
   push:
@@ -63,6 +63,11 @@ jobs:
           JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
         run: bash tools/ci-build.sh mod/PixelChest
 
+      - name: Сборка мода PixelMap
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
+        run: bash tools/ci-build.sh mod/PixelMap
+
       - name: Сборка плагина PixelUI-Paper
         if: hashFiles('plugin/PixelUI/build.gradle.kts') != ''
         env:
@@ -89,10 +94,15 @@ jobs:
           JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
         run: bash tools/ci-build.sh plugin/PixelGuard
 
+      - name: Сборка плагина PixelMap
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
+        run: bash tools/ci-build.sh plugin/PixelMap
+
       - name: Копирую jar в downloads/
         run: |
           mkdir -p downloads
-          rm -f downloads/ModGate-*.jar downloads/ModSync-*.jar downloads/PixelUI-*.jar downloads/PluginSync-*.jar downloads/PixelAuth-*.jar downloads/SkyIcon-*.jar downloads/NightVote-*.jar downloads/PixelChest-*.jar downloads/PixelGuard-*.jar
+          rm -f downloads/ModGate-*.jar downloads/ModSync-*.jar downloads/PixelUI-*.jar downloads/PluginSync-*.jar downloads/PixelAuth-*.jar downloads/SkyIcon-*.jar downloads/NightVote-*.jar downloads/PixelChest-*.jar downloads/PixelGuard-*.jar downloads/PixelMap-*.jar
           cp plugin/ModGate/build/libs/ModGate-*.jar downloads/
           for f in mod/ModSync/build/libs/ModSync-*.jar; do
             case "$f" in *-sources.jar|*-dev.jar) ;; *) cp "$f" downloads/ ;; esac
@@ -111,6 +121,10 @@ jobs:
             case "$f" in *-sources.jar|*-dev.jar) ;; *) cp "$f" downloads/ ;; esac
           done
           cp plugin/PixelGuard/build/libs/PixelGuard-*.jar downloads/
+          for f in mod/PixelMap/build/libs/PixelMap-*.jar; do
+            case "$f" in *-sources.jar|*-dev.jar) ;; *) cp "$f" downloads/ ;; esac
+          done
+          cp plugin/PixelMap/build/libs/PixelMap-Paper-*.jar downloads/
           ls -la downloads
 
       - uses: actions/upload-artifact@v4

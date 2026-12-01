@@ -1,0 +1,29 @@
+name: PixelMap
+version: '${version}'
+main: my.yeamu.pixelmap.PixelMapPlugin
+api-version: '1.21'
+author: yeamu
+description: Серверная часть карты мира PixelMap — точки игроков, публичные точки, телепорт, игроки и тайлы карты. Без этого плагина мод-карта на сервере не работает.
+website: https://yeamu.my.id
+depend: [PixelUI]
+commands:
+  pixelmap:
+    description: Карта PixelMap
+    usage: /pixelmap [info|reload]
+    aliases: [pmap]
+permissions:
+  pixelmap.use:
+    description: Пользоваться картой (без права мод-карта не откроется)
+    default: true
+  pixelmap.teleport:
+    description: Телепорт по точкам двойным кликом
+    default: true
+  pixelmap.public:
+    description: Создавать публичные точки, видимые всем
+    default: true
+  pixelmap.cooldown.bypass:
+    description: Телепорт без задержки между телепортами
+    default: op
+  pixelmap.admin:
+    description: Править и удалять любые точки, /pixelmap reload
+    default: op
