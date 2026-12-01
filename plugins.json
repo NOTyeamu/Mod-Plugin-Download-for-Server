@@ -1,6 +1,6 @@
 {
-  "version": 16,
-  "generated": "2026-12-01T13:08:13Z",
+  "version": 17,
+  "generated": "2026-12-01T13:39:12Z",
   "format": 1,
   "minecraft": "1.21.11",
   "plugins": [
@@ -67,11 +67,11 @@
     {
       "id": "pixelmap",
       "name": "PixelMap",
-      "version": "1.0.1",
-      "file": "PixelMap-Paper-1.0.1.jar",
-      "url": "https://yeamu.my.id/downloads/PixelMap-Paper-1.0.1.jar",
-      "sha256": "cb003c928c67cf21693c841160ba7fffa40c96b7ff07d322d0aefe3449d02a19",
-      "size": 27189,
+      "version": "1.1.0",
+      "file": "PixelMap-Paper-1.1.0.jar",
+      "url": "https://yeamu.my.id/downloads/PixelMap-Paper-1.1.0.jar",
+      "sha256": "46105ef8c51e2f799dd4a7446958ab0bf51aca1a70c6a5def41314e3992dd5ce",
+      "size": 27457,
       "description": "Серверная часть карты PixelMap: точки игроков, общие точки, телепорт, тайлы карты"
     }
   ],
