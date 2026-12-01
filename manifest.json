@@ -1,6 +1,6 @@
 {
-  "version": 16,
-  "generated": "2026-12-01T11:17:35Z",
+  "version": 17,
+  "generated": "2026-12-01T12:22:04Z",
   "format": 1,
   "minecraft": "1.21.11",
   "modsync": {
@@ -49,6 +49,16 @@
       "description": "Меню сбоку окна чужого сундука: попросить предметы у владельца (для PixelGuard)"
     },
     {
+      "id": "pixelmap",
+      "name": "PixelMap",
+      "version": "1.0.0",
+      "file": "PixelMap-1.0.0.jar",
+      "url": "https://yeamu.my.id/downloads/PixelMap-1.0.0.jar",
+      "sha256": "de1bff6dea385bf5633d0d5b7b933e938fb5fe31c30cdba90ec76e2b3db8b077",
+      "size": 50020,
+      "description": "Карта мира на клавишу M: точки, телепорт, головы игроков, 3D вблизи (нужен плагин PixelMap)"
+    },
+    {
       "id": "fabric-api",
       "name": "Fabric API",
       "version": "0.141.6+1.21.11",
@@ -86,5 +96,5 @@
     }
   ],
   "optional": [],
-  "modsHash": "3c9f81f1654f898c59aab057ab36885689fed1e4c581f15c2f78998380902e99"
+  "modsHash": "10bbe33921521d6a82505a4efecd7935ba45937dd64e1fc52bdcc3b14f1d77d0"
 }

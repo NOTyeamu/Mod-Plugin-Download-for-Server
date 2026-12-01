@@ -1,6 +1,6 @@
 {
-  "version": 14,
-  "generated": "2026-12-01T11:17:35Z",
+  "version": 15,
+  "generated": "2026-12-01T12:22:04Z",
   "format": 1,
   "minecraft": "1.21.11",
   "plugins": [
@@ -63,6 +63,16 @@
       "sha256": "2abe87d87e88414463b8ef3ee7bf09327d6ec3180598dcba5e861f1d646a76b2",
       "size": 142544,
       "description": "Умный автоприват: запросы предметов из сундуков, стройка на время, восстановление после взрывов (PixelUI)"
+    },
+    {
+      "id": "pixelmap",
+      "name": "PixelMap",
+      "version": "1.0.0",
+      "file": "PixelMap-Paper-1.0.0.jar",
+      "url": "https://yeamu.my.id/downloads/PixelMap-Paper-1.0.0.jar",
+      "sha256": "9f8da0e8f8fb057db5865ac1c3eb56b80f115a2a428752fd32bcfeba0ca19ffe",
+      "size": 26738,
+      "description": "Серверная часть карты PixelMap: точки игроков, общие точки, телепорт, тайлы карты"
     }
   ],
   "remove": [
