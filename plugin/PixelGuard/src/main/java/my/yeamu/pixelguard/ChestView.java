@@ -342,13 +342,22 @@ final class ChestView implements Listener {
             for (Requests.Entry en : pass.items) {
                 JsonObject x = new JsonObject();
                 x.addProperty("name", Names.of(en.proto));
+                x.addProperty("id", en.proto.getType().getKey().toString());
                 x.addProperty("amount", en.amount);
                 pa.add(x);
             }
             o.addProperty("passLeft", Requests.left(pass.until));
         }
         o.add("pass", pa);
+        o.addProperty("pending", plugin.requests().hasPending(p.getUniqueId(), v.containerKey));
         plugin.modLink().send(p, o);
+    }
+
+    /** Владелец ответил на запрос — обновить меню, если игрок сейчас смотрит в сундук. */
+    void refreshFor(UUID id) {
+        View v = open.get(id);
+        Player p = Bukkit.getPlayer(id);
+        if (v != null && p != null) sendState(p, v);
     }
 
     void closeAll() {
