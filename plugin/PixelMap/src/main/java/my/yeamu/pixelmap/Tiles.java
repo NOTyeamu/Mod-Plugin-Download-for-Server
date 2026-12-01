@@ -193,7 +193,9 @@ final class Tiles {
             for (int x = 0; x < 16; x++) {
                 int y = nether ? netherTop(s, x, z, minY) : s.getHighestBlockYAt(x, z);
                 Material m = s.getBlockType(x, y, z);
-                while (y > minY && clear(m)) m = s.getBlockType(x, --y, z);
+                // стекло, воздух, цветы и трава — смотрим сквозь них на землю
+                while (y > minY && (clear(m) || (!m.isSolid() && !water(m) && m != Material.LAVA)))
+                    m = s.getBlockType(x, --y, z);
                 int depth = 0;
                 if (water(m)) {
                     int yy = y;

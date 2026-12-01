@@ -11,6 +11,8 @@ public final class Waypoint {
     public boolean surface, pub, mine, edit;
     public int color = 0xE53935;
     public String owner = "";
+    /** Иконка PixelUI (pin — обычная булавка цвета точки). */
+    public String icon = "pin";
 
     static Waypoint fromJson(JsonObject o) {
         Waypoint w = new Waypoint();
@@ -26,6 +28,8 @@ public final class Waypoint {
         w.edit = b(o, "edit");
         w.color = i(o, "color") & 0xFFFFFF;
         w.owner = s(o, "owner");
+        w.icon = s(o, "icon");
+        if (w.icon.isEmpty()) w.icon = "pin";
         return w;
     }
 
@@ -40,6 +44,7 @@ public final class Waypoint {
         o.addProperty("surface", surface);
         o.addProperty("pub", pub);
         o.addProperty("color", color);
+        o.addProperty("icon", icon);
         return o;
     }
 

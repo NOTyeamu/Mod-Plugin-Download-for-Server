@@ -12,11 +12,14 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.C2SPlayChannelEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.block.MapColor;
+import net.minecraft.client.color.world.BiomeColors;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.option.KeyBinding;
@@ -72,7 +75,9 @@ public class PixelMapClient implements ClientModInitializer {
     private static final Set<Long> queued = new HashSet<>();
     static final Set<Long> requested = new HashSet<>();
     static final Set<Long> none = new HashSet<>();
-    private static final Map<String, Integer> paletteColors = new HashMap<>();
+    /** Ключ блока с сервера → {id цвета карты, raw id блока}. */
+    private static final Map<String, int[]> paletteColors = new HashMap<>();
+    static Path serverDir;
     private static int tick;
 
     /** Игрок с сервера (для голов на карте). */
@@ -103,12 +108,15 @@ public class PixelMapClient implements ClientModInitializer {
         OPEN = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.pixelmap.open", InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_M, CATEGORY));
 
+        HudElementRegistry.addLast(Identifier.of("pixelmap", "hud"), MapHud::render);
+
         ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> queueScan(chunk.getPos().x, chunk.getPos().z));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (OPEN.wasPressed()) openMap(client);
             retryHello(client);
             scanTick(client);
+            TeleportFx.tick(client);
         });
     }
 
@@ -187,6 +195,21 @@ public class PixelMapClient implements ClientModInitializer {
         o.addProperty("t", type);
         o.addProperty("id", id);
         send(o);
+    }
+
+    /** Телепорт с эффектом: экран закрывается пикселями, затем запрос на сервер, затем раскрытие. */
+    static void teleport(String id) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (!canTp) {
+            PixelUI.notify("Телепорт недоступен", "На этом сервере телепорт по карте выключен.");
+            return;
+        }
+        if (TeleportFx.active()) return;
+        // экран карты закрывается, когда пиксели уже всё закрыли
+        TeleportFx.start(() -> {
+            mc.setScreen(null);
+            sendId("tp", id);
+        });
     }
 
     static void sendSave(Waypoint w) {
@@ -297,7 +320,10 @@ public class PixelMapClient implements ClientModInitializer {
         if (data != null) data.close();
         ServerInfo si = mc.getCurrentServerEntry();
         String server = si != null ? si.address : "local";
-        Path dir = mc.runDirectory.toPath().resolve("pixelmap").resolve(sanitize(server)).resolve(sanitize(name));
+        serverDir = mc.runDirectory.toPath().resolve("pixelmap").resolve(sanitize(server));
+        Pins.load(serverDir);
+        BlockFaces.clear();
+        Path dir = serverDir.resolve(sanitize(name));
         data = new MapData(dir, name);
         requested.clear();
         none.clear();
@@ -313,24 +339,24 @@ public class PixelMapClient implements ClientModInitializer {
 
     // ------------------------------------------------------------------ тайлы с сервера
 
-    private static int paletteColor(MinecraftClient mc, String key) {
-        Integer c = paletteColors.get(key);
+    private static int[] paletteColor(MinecraftClient mc, String key) {
+        int[] c = paletteColors.get(key);
         if (c != null) return c;
-        int id = 0;
+        int id = 0, raw = 0;
         try {
-            if (key.equals("minecraft:water")) id = MapColor.WATER_BLUE.id;
-            else {
-                Identifier ident = Identifier.tryParse(key);
-                if (ident != null && mc.world != null) {
-                    Block b = Registries.BLOCK.get(ident);
-                    id = b.getDefaultState().getMapColor(mc.world, BlockPos.ORIGIN).id;
-                }
+            Identifier ident = Identifier.tryParse(key);
+            if (ident != null && mc.world != null) {
+                Block b = Registries.BLOCK.get(ident);
+                raw = Registries.BLOCK.getRawId(b);
+                id = key.equals("minecraft:water") ? MapColor.WATER_BLUE.id
+                        : b.getDefaultState().getMapColor(mc.world, BlockPos.ORIGIN).id;
             }
         } catch (Exception ignored) {
             id = 0;
         }
-        paletteColors.put(key, id);
-        return id;
+        c = new int[]{id, raw};
+        paletteColors.put(key, c);
+        return c;
     }
 
     private static void tiles(MinecraftClient mc, JsonObject o) {
@@ -340,7 +366,7 @@ public class PixelMapClient implements ClientModInitializer {
                 JsonObject t = e.getAsJsonObject();
                 int cx = t.get("x").getAsInt(), cz = t.get("z").getAsInt();
                 JsonArray pal = t.getAsJsonArray("p");
-                int[] ids = new int[pal.size()];
+                int[][] ids = new int[pal.size()][];
                 for (int i = 0; i < ids.length; i++) ids[i] = paletteColor(mc, pal.get(i).getAsString());
                 byte[] d = Base64.getDecoder().decode(t.get("d").getAsString());
                 if (d.length < 1024) continue;
@@ -348,10 +374,11 @@ public class PixelMapClient implements ClientModInitializer {
                     for (int x = 0; x < 16; x++) {
                         int off = (z * 16 + x) * 4;
                         int pi = d[off] & 0xFF;
-                        int id = pi < ids.length ? ids[pi] : 0;
+                        int id = pi < ids.length ? ids[pi][0] : 0;
+                        int raw = pi < ids.length ? ids[pi][1] : 0;
                         int y = (short) (((d[off + 1] & 0xFF) << 8) | (d[off + 2] & 0xFF));
                         int depth = d[off + 3] & 0xFF;
-                        if (id != 0) data.set(cx * 16 + x, cz * 16 + z, id, y, depth);
+                        if (id != 0) data.set(cx * 16 + x, cz * 16 + z, raw, id, y, depth);
                     }
             }
         if (o.has("none"))
@@ -403,7 +430,8 @@ public class PixelMapClient implements ClientModInitializer {
                     while (y > bottom && !c.getBlockState(p.set(bx, y, bz)).isAir()) y--;
                     while (y > bottom && c.getBlockState(p.set(bx, y, bz)).isAir()) y--;
                 } else {
-                    y = c.sampleHeightmap(Heightmap.Type.WORLD_SURFACE, x, z);
+                    // MOTION_BLOCKING: цветы и трава не закрывают землю, листва и вода — закрывают
+                    y = c.sampleHeightmap(Heightmap.Type.MOTION_BLOCKING, x, z);
                 }
                 if (y <= bottom) continue;
                 BlockState st = c.getBlockState(p.set(bx, y, bz));
@@ -422,9 +450,17 @@ public class PixelMapClient implements ClientModInitializer {
                         yy--;
                     }
                     col = MapColor.WATER_BLUE;
+                    st = Blocks.WATER.getDefaultState();
                 }
-                data.set(bx, bz, col.id, y, depth);
+                data.set(bx, bz, Registries.BLOCK.getRawId(st.getBlock()), col.id, y, depth);
             }
+        try {
+            int ty = Math.max(bottom + 1, c.sampleHeightmap(Heightmap.Type.MOTION_BLOCKING, 8, 8));
+            p.set(cx * 16 + 8, ty, cz * 16 + 8);
+            data.setTints(cx, cz, BiomeColors.getGrassColor(w, p), BiomeColors.getFoliageColor(w, p), BiomeColors.getWaterColor(w, p));
+        } catch (Exception ignored) {
+            // нет биома — останутся стандартные цвета
+        }
     }
 
     static String dimensionLabel() {

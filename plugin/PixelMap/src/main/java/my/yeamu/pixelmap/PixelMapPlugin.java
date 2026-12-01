@@ -367,6 +367,12 @@ public final class PixelMapPlugin extends JavaPlugin implements Listener, Plugin
             pt.color = in.get("color").getAsInt() & 0xFFFFFF;
         } catch (Exception ignored) {
         }
+        String icon = "pin";
+        try {
+            if (in.has("icon")) icon = in.get("icon").getAsString();
+        } catch (Exception ignored) {
+        }
+        pt.icon = icon != null && icon.matches("[a-z0-9_]{1,24}") ? icon : "pin";
         points.put(pt.id, pt);
         saveAsync();
         broadcastPoints(pt, wasPublic);

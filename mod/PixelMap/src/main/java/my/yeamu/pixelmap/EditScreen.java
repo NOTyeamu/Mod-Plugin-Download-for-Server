@@ -12,7 +12,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Окно создания/правки точки: название, X / Y / Z (пустой Y — на поверхность), цвет, публичная. */
+/** Окно создания/правки точки: название, X / Y / Z (пустой Y — на поверхность), цвет, иконка, публичная. */
 public class EditScreen extends Screen {
 
     private final MapScreen parent;
@@ -21,6 +21,12 @@ public class EditScreen extends Screen {
     private TextFieldWidget name, fx, fy, fz;
     private String vName, vx, vy, vz;
     private int color;
+    private String icon;
+    private int cols, gridH;
+    static final String[] ICONS = {"pin", "home", "star", "flag", "heart", "chest", "portal", "pickaxe",
+            "sword", "diamond", "emerald", "gold_ingot", "tree", "flower", "wheat", "water",
+            "fire", "lava", "skull", "creeper", "crown", "villager", "beacon", "anvil",
+            "crafting_table", "furnace", "target", "mushroom", "ender_eye", "trophy", "compass", "tnt"};
     private boolean pub;
     private String error = "";
     private int px, py, pw, ph;
@@ -32,6 +38,7 @@ public class EditScreen extends Screen {
         this.w = w;
         this.isNew = isNew;
         this.color = w.color;
+        this.icon = w.icon == null || w.icon.isEmpty() ? "pin" : w.icon;
         this.pub = w.pub;
         vName = w.name;
         vx = String.valueOf(w.x);
@@ -48,7 +55,9 @@ public class EditScreen extends Screen {
             vz = fz.getText();
         }
         pw = Math.min(240, width - 16);
-        ph = 196 + (PixelMapClient.canPub || pub ? 16 : 0);
+        cols = Math.max(4, (pw - 20) / 20);
+        gridH = (ICONS.length + cols - 1) / cols * 20;
+        ph = 212 + gridH + (PixelMapClient.canPub || pub ? 16 : 0);
         px = (width - pw) / 2;
         py = Math.max(6, (height - ph) / 2);
 
@@ -114,7 +123,21 @@ public class EditScreen extends Screen {
             sx += 22;
         }
 
-        int y = py + 158;
+        c.drawText(textRenderer, "Иконка", px + 10, py + 158, 0xFFC8C8C8, false);
+        int gx0 = px + 10 + ((pw - 20) - cols * 20 + 2) / 2, gy0 = py + 169;
+        MapScreen.registerIcons();
+        for (int i = 0; i < ICONS.length; i++) {
+            final String ic = ICONS[i];
+            int ix = gx0 + (i % cols) * 20, iy = gy0 + (i / cols) * 20;
+            boolean sel = ic.equals(icon);
+            boolean hv = mouseX >= ix && mouseX < ix + 18 && mouseY >= iy && mouseY < iy + 18;
+            c.fill(ix, iy, ix + 18, iy + 18, sel ? 0xFFFFFFFF : hv ? 0xFF8A8A8A : 0xFF000000);
+            c.fill(ix + 1, iy + 1, ix + 17, iy + 17, sel ? 0xFF2D5F8C : 0xFF262626);
+            Pixel.icon(c, ic.equals("pin") ? "pixelmap_pin" : ic, ix + 1, iy + 1, 2, 0xFF000000 | color, 1f);
+            buttons.add(new MapScreen.Btn(ix, iy, 18, 18, "", null, 0, true, () -> icon = ic));
+        }
+
+        int y = gy0 + gridH + 4;
         if (PixelMapClient.canPub || pub) {
             boolean can = PixelMapClient.canPub;
             Pixel.icon(c, pub ? "checkbox_checked" : "checkbox", px + 10, y, 1, MapScreen.THEME.accent(), can ? 1f : 0.5f);
@@ -172,6 +195,7 @@ public class EditScreen extends Screen {
         w.z = z;
         w.surface = surface;
         w.color = color;
+        w.icon = icon;
         w.pub = pub && PixelMapClient.canPub || (pub && w.pub && !isNew);
         PixelMapClient.sendSave(w);
         close();

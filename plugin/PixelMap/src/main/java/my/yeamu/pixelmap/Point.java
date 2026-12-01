@@ -11,6 +11,8 @@ final class Point {
     boolean surface;
     boolean pub;
     int color = 0xE53935;
+    /** Иконка PixelUI на карте (pin — булавка). */
+    String icon = "pin";
     String owner;
     String ownerName;
     long created;
@@ -26,6 +28,7 @@ final class Point {
         o.addProperty("surface", surface);
         o.addProperty("pub", pub);
         o.addProperty("color", color);
+        o.addProperty("icon", icon == null || icon.isEmpty() ? "pin" : icon);
         o.addProperty("owner", ownerName == null ? "" : ownerName);
         o.addProperty("mine", mine);
         o.addProperty("edit", edit);

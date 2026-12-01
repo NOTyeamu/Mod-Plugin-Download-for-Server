@@ -1,9 +1,11 @@
 package my.yeamu.pixelmap;
 
+import net.minecraft.block.Block;
 import net.minecraft.block.MapColor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 
 import java.io.BufferedInputStream;
@@ -31,7 +33,7 @@ import java.util.zip.GZIPOutputStream;
  */
 final class MapData {
     static final int RS = 512, LOD = 128, SIZE = RS * RS;
-    private static final int MAGIC = 0x504D4150, VERSION = 1;
+    private static final int MAGIC = 0x504D4150, VERSION = 2;
     private static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "PixelMap-IO");
         t.setDaemon(true);
@@ -42,6 +44,8 @@ final class MapData {
     final String world;
     private final Path dir;
     private final Map<Long, Region> regions = new HashMap<>();
+    /** Цвета биома по чанкам (трава, листва, вода) — только для чанков, которые клиент видел сам. */
+    private final Map<Long, int[]> chunkTints = new HashMap<>();
     private long lastSave = System.currentTimeMillis();
 
     static final class Region {
@@ -49,6 +53,8 @@ final class MapData {
         byte[] color;
         short[] height;
         byte[] depth;
+        /** raw id блока в Registries.BLOCK (0 — неизвестно). */
+        short[] block;
         boolean dirtyDisk, dirtyTex = true, dirtyLod = true;
         NativeImageBackedTexture tex, lod;
         Identifier texId, lodId;
@@ -97,21 +103,45 @@ final class MapData {
         r.color = new byte[SIZE];
         r.height = new short[SIZE];
         r.depth = new byte[SIZE];
+        r.block = new short[SIZE];
         Path f = file(r.rx, r.rz);
         if (!Files.exists(f)) return;
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(f))))) {
-            if (in.readInt() != MAGIC || in.readInt() != VERSION) return;
+            if (in.readInt() != MAGIC) return;
+            int ver = in.readInt();
+            if (ver != 1 && ver != VERSION) return;
             in.readFully(r.color);
             byte[] hb = new byte[SIZE * 2];
             in.readFully(hb);
             ByteBuffer.wrap(hb).asShortBuffer().get(r.height);
             in.readFully(r.depth);
+            if (ver >= 2) {
+                int n = in.readUnsignedShort();
+                short[] raw = new short[n];
+                for (int i = 0; i < n; i++) raw[i] = (short) rawId(in.readUTF());
+                byte[] bb = new byte[SIZE * 2];
+                in.readFully(bb);
+                short[] idx = new short[SIZE];
+                ByteBuffer.wrap(bb).asShortBuffer().get(idx);
+                for (int i = 0; i < SIZE; i++) {
+                    int k = idx[i] & 0xFFFF;
+                    r.block[i] = k < n ? raw[k] : 0;
+                }
+            }
         } catch (IOException e) {
             r.color = new byte[SIZE];
             r.height = new short[SIZE];
             r.depth = new byte[SIZE];
+            r.block = new short[SIZE];
         }
         r.dirtyTex = r.dirtyLod = true;
+    }
+
+    static int rawId(String key) {
+        Identifier id = Identifier.tryParse(key);
+        if (id == null) return 0;
+        Block b = Registries.BLOCK.get(id);
+        return Registries.BLOCK.getRawId(b);
     }
 
     private void saveAsync(Region r) {
@@ -120,6 +150,23 @@ final class MapData {
         byte[] c = r.color.clone(), d = r.depth.clone();
         byte[] hb = new byte[SIZE * 2];
         ByteBuffer.wrap(hb).asShortBuffer().put(r.height);
+        // блоки — через палитру имён, чтобы кэш пережил смену набора модов
+        Map<Integer, Integer> pal = new HashMap<>();
+        List<String> names = new ArrayList<>();
+        short[] idx = new short[SIZE];
+        for (int i = 0; i < SIZE; i++) {
+            int raw = r.block[i];
+            Integer k = pal.get(raw);
+            if (k == null) {
+                k = names.size();
+                pal.put(raw, k);
+                Block blk = Registries.BLOCK.get(raw);
+                names.add(blk == null ? "minecraft:air" : Registries.BLOCK.getId(blk).toString());
+            }
+            idx[i] = (short) (int) k;
+        }
+        byte[] bb = new byte[SIZE * 2];
+        ByteBuffer.wrap(bb).asShortBuffer().put(idx);
         Path f = file(r.rx, r.rz);
         IO.execute(() -> {
             try {
@@ -131,6 +178,9 @@ final class MapData {
                     out.write(c);
                     out.write(hb);
                     out.write(d);
+                    out.writeShort(names.size());
+                    for (String nm : names) out.writeUTF(nm);
+                    out.write(bb);
                 }
                 Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException e) {
@@ -139,15 +189,16 @@ final class MapData {
         });
     }
 
-    /** Записать столбец. colorId 0 — неизвестно. */
-    void set(int bx, int bz, int colorId, int h, int depth) {
+    /** Записать столбец. colorId 0 — неизвестно; block — raw id блока. */
+    void set(int bx, int bz, int block, int colorId, int h, int depth) {
         Region r = region(Math.floorDiv(bx, RS), Math.floorDiv(bz, RS));
         int i = Math.floorMod(bz, RS) * RS + Math.floorMod(bx, RS);
         byte c = (byte) colorId;
-        if (r.color[i] == c && r.height[i] == (short) h && r.depth[i] == (byte) depth) return;
+        if (r.color[i] == c && r.height[i] == (short) h && r.depth[i] == (byte) depth && r.block[i] == (short) block) return;
         r.color[i] = c;
         r.height[i] = (short) h;
         r.depth[i] = (byte) depth;
+        r.block[i] = (short) block;
         r.dirtyDisk = r.dirtyTex = r.dirtyLod = true;
         if (Math.floorMod(bz, RS) == RS - 1) {
             Region s = loaded(r.rx, r.rz + 1);
@@ -170,6 +221,45 @@ final class MapData {
     int height(int bx, int bz) {
         Region r = region(Math.floorDiv(bx, RS), Math.floorDiv(bz, RS));
         return r.height[Math.floorMod(bz, RS) * RS + Math.floorMod(bx, RS)];
+    }
+
+    /** Скопировать прямоугольник столбцов в массивы (индекс (z-bz0)*w + (x-bx0)) — быстро, по регионам. */
+    void grid(int bx0, int bz0, int w, int h, int[] col, int[] hgt, int[] blk, int[] dep) {
+        int z = 0;
+        while (z < h) {
+            int wz = bz0 + z, rz = Math.floorDiv(wz, RS), lz = Math.floorMod(wz, RS);
+            int x = 0;
+            while (x < w) {
+                int wx = bx0 + x, rx = Math.floorDiv(wx, RS), lx = Math.floorMod(wx, RS);
+                int run = Math.min(w - x, RS - lx);
+                Region r = region(rx, rz);
+                int src = lz * RS + lx, dst = z * w + x;
+                for (int i = 0; i < run; i++) {
+                    col[dst + i] = r.color[src + i] & 0xFF;
+                    hgt[dst + i] = r.height[src + i];
+                    blk[dst + i] = r.block[src + i];
+                    dep[dst + i] = r.depth[src + i] & 0xFF;
+                }
+                x += run;
+            }
+            z++;
+        }
+    }
+
+    int block(int bx, int bz) {
+        Region r = region(Math.floorDiv(bx, RS), Math.floorDiv(bz, RS));
+        return r.block[Math.floorMod(bz, RS) * RS + Math.floorMod(bx, RS)];
+    }
+
+    void setTints(int cx, int cz, int grass, int foliage, int water) {
+        chunkTints.put(PixelMapClient.ckey(cx, cz), new int[]{grass, foliage, water});
+    }
+
+    /** Цвет биома для столбца: 0 — трава, 1 — листва, 2 — вода. Нет данных — стандартные цвета. */
+    int tint(int bx, int bz, int kind) {
+        int[] t = chunkTints.get(PixelMapClient.ckey(bx >> 4, bz >> 4));
+        if (t != null) return t[kind];
+        return kind == 0 ? 0x79C05A : kind == 1 ? 0x59AE30 : 0x3F76E4;
     }
 
     int depth(int bx, int bz) {
@@ -306,6 +396,7 @@ final class MapData {
                 r.color = null;
                 r.height = null;
                 r.depth = null;
+                r.block = null;
                 r.dirtyTex = r.dirtyLod = true;
                 if (r.lod == null) drop.add(e.getKey());
             }
