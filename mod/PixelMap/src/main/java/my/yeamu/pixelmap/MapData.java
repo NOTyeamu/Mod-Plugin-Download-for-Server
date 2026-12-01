@@ -42,6 +42,8 @@ final class MapData {
     private static int texCounter;
 
     final String world;
+    /** Растёт при любом изменении данных (для перестройки 3D-сетки). */
+    volatile int version;
     private final Path dir;
     private final Map<Long, Region> regions = new HashMap<>();
     /** Цвета биома по чанкам (трава, листва, вода) — только для чанков, которые клиент видел сам. */
@@ -100,6 +102,7 @@ final class MapData {
     }
 
     private void load(Region r) {
+        version++;
         r.color = new byte[SIZE];
         r.height = new short[SIZE];
         r.depth = new byte[SIZE];
@@ -200,6 +203,7 @@ final class MapData {
         r.depth[i] = (byte) depth;
         r.block[i] = (short) block;
         r.dirtyDisk = r.dirtyTex = r.dirtyLod = true;
+        version++;
         if (Math.floorMod(bz, RS) == RS - 1) {
             Region s = loaded(r.rx, r.rz + 1);
             if (s != null) s.dirtyTex = s.dirtyLod = true;
@@ -253,6 +257,7 @@ final class MapData {
 
     void setTints(int cx, int cz, int grass, int foliage, int water) {
         chunkTints.put(PixelMapClient.ckey(cx, cz), new int[]{grass, foliage, water});
+        version++;
     }
 
     /** Цвет биома для столбца: 0 — трава, 1 — листва, 2 — вода. Нет данных — стандартные цвета. */

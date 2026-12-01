@@ -37,9 +37,9 @@ public class MapScreen extends Screen {
 
     static final Theme THEME = Theme.DARK.withAccent(0xFF3FA9FF);
     static final int ROW = 24;
-    static final double MIN_ZOOM = 0.125, MAX_ZOOM = 24, DETAIL = 5;
+    static final double MIN_ZOOM = 0.125, MAX_ZOOM = 24, DETAIL = 3;
     static final int[] COLORS = {0xE53935, 0xFB8C00, 0xFDD835, 0x43A047, 0x00ACC1, 0x1E88E5, 0x8E24AA, 0xF5F5F5};
-    private static final int WALL_TEX = 6, EDGE = 14, FLY_MS = 220;
+    private static final int EDGE = 14, FLY_MS = 300, COMP = 36;
 
     // камера переживает закрытие карты
     private static double zoom = 2, yaw, yawTarget, pitchOff;
@@ -68,7 +68,13 @@ public class MapScreen extends Screen {
     private double cosT = 1, sinT, cosP, sinP = 1;
     private double psx, psy, ux, uz;
     private final Matrix3x2f tmp = new Matrix3x2f();
-    private int[] gCol = new int[0], gH = new int[0], gB = new int[0], gD = new int[0];
+    /** Настоящая 3D-карта (вблизи) и её камера. */
+    private final Terrain3D t3 = new Terrain3D();
+    private final double[] po = new double[2];
+    private boolean persp;
+    /** Глубина последней спроецированной точки (в 3D; ≤ 0 — позади камеры). */
+    private double pz = 1;
+    private long lastZoomAt;
 
     record Btn(int x, int y, int w, int h, String label, String icon, int base, boolean active, Runnable action) {
         boolean in(double mx, double my) {
@@ -126,6 +132,7 @@ public class MapScreen extends Screen {
     @Override
     public void removed() {
         super.removed();
+        t3.close();
         if (openSent) {
             openSent = false;
             PixelMapClient.sendSimple("close");
@@ -179,11 +186,16 @@ public class MapScreen extends Screen {
         return zoom >= DETAIL;
     }
 
-    /** Наклон камеры в градусах: 90 — строго сверху. Вблизи сам наклоняется, плюс поправка игрока. */
+    /**
+     * Наклон камеры в градусах: 90 — строго сверху. Издалека — сверху, при приближении камера сама
+     * наклоняется (до 48°), плюс поправка игрока (ПКМ + тянуть). Чем ближе, тем сильнее можно наклонить.
+     */
     private static double pitchDeg() {
         if (!detail()) return 90;
-        double t = Math.min(1, (zoom - DETAIL) / (12 - DETAIL));
-        return Math.max(30, Math.min(90, 90 - t * 35 + pitchOff));
+        double t = Math.min(1, (zoom - DETAIL) / (14 - DETAIL));
+        double auto = 90 - 42 * (t * t * (3 - 2 * t));
+        double lim = 90 - 62 * Math.min(1, (zoom - DETAIL) / (8 - DETAIL));
+        return Math.max(lim, Math.min(90, auto + pitchOff));
     }
 
     private void updateTrig() {
@@ -192,6 +204,17 @@ public class MapScreen extends Screen {
         double p = Math.toRadians(pitchDeg());
         sinP = Math.sin(p);
         cosP = Math.abs(Math.cos(p)) < 1e-4 ? 0 : Math.cos(p);
+        persp = detail();
+        if (persp) {
+            double ry = Double.isNaN(refY) ? 64 : refY;
+            t3.setCamera(cx, ry, cz, yaw, p, zoom, Math.max(1, mx1 - mx0), Math.max(1, my1 - my0), Shapes.gs(), moving());
+        }
+    }
+
+    /** Карта сейчас в движении — 3D рисуется в половинном разрешении, чтобы не тормозить. */
+    private boolean moving() {
+        return dragging || (rdrag && rmoved) || flying || Math.abs(yawTarget - yaw) > 1e-3
+                || System.currentTimeMillis() - lastZoomAt < 160;
     }
 
     private void updateCamera() {
@@ -203,7 +226,8 @@ public class MapScreen extends Screen {
         if (Math.abs(yawTarget - yaw) < 1e-4) yaw = yawTarget;
         if (flying) {
             double t = Math.min(1, (now - flyStart) / (double) FLY_MS);
-            double e = 1 - Math.pow(1 - t, 3);
+            // плавный разгон и торможение (ease-in-out), весь перелёт ≈ 0,3 с
+            double e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
             cx = flyX0 + (flyX1 - flyX0) * e;
             cz = flyZ0 + (flyZ1 - flyZ0) * e;
             if (t >= 1) flying = false;
@@ -220,8 +244,15 @@ public class MapScreen extends Screen {
         flying = true;
     }
 
-    /** Мир → экран (результат в psx/psy). */
+    /** Мир → экран (результат в psx/psy, глубина в pz). */
     private void project(double x, double y, double z) {
+        if (persp) {
+            pz = t3.project(x, y, z, po);
+            psx = mcx() + po[0];
+            psy = mcy() + po[1];
+            return;
+        }
+        pz = 1;
         double rx = x - cx, rz = z - cz;
         double u = rx * cosT - rz * sinT, v = rx * sinT + rz * cosT;
         psx = mcx() + u * zoom;
@@ -230,6 +261,12 @@ public class MapScreen extends Screen {
 
     /** Экран → смещение от центра камеры на высоте y (результат в ux/uz). */
     private void unprojectRel(double mx, double my, double y) {
+        if (persp) {
+            t3.unproject(mx - mcx(), my - mcy(), y, po);
+            ux = po[0] - cx;
+            uz = po[1] - cz;
+            return;
+        }
         double u = (mx - mcx()) / zoom, w = (my - mcy()) / zoom;
         double v = (w + (cosP == 0 ? 0 : (y - refY) * cosP)) / sinP;
         ux = u * cosT + v * sinT;
@@ -238,6 +275,7 @@ public class MapScreen extends Screen {
 
     /** Мировые границы видимой области на высотах lo..hi: {x0, z0, x1, z1}. */
     private double[] bounds(double lo, double hi) {
+        if (persp) return t3.viewBounds();
         double[] b = {Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
         double[][] corners = {{mx0, my0}, {mx1, my0}, {mx0, my1}, {mx1, my1}};
         for (double y : new double[]{lo, hi})
@@ -274,13 +312,16 @@ public class MapScreen extends Screen {
         if (d != null) d.housekeeping();
         updateRef(d);
         updateCamera();
+        if (!active) hoverValid = false;
         hits.clear();
         buttons.clear();
 
         c.enableScissor(mx0, my0, mx1, my1);
         if (d != null) {
-            if (detail()) drawBlocks(c, d);
-            else draw2d(c, d);
+            if (persp) {
+                t3.draw(c, d, mx0, my0);
+                drawHoverOutline(c);
+            } else draw2d(c, d);
         }
         drawPlayers(c, mouseX, mouseY);
         drawWaypoints(c, d, mouseX, mouseY);
@@ -357,128 +398,28 @@ public class MapScreen extends Screen {
         return mul(t, light);
     }
 
-    /** Объёмная карта: каждый столбец — верхняя грань и видимые стенки с текстурами блока. */
-    private void drawBlocks(DrawContext c, MapData d) {
-        double[] b = bounds(refY - 40, refY + 56);
-        int bx0 = (int) Math.floor(b[0]) - 1, bz0 = (int) Math.floor(b[1]) - 1;
-        int bx1 = (int) Math.ceil(b[2]) + 1, bz1 = (int) Math.ceil(b[3]) + 1;
-        // защита от огромных областей при сильном наклоне
-        int cxi = (int) Math.floor(cx), czi = (int) Math.floor(cz), lim = 260;
-        bx0 = Math.max(bx0, cxi - lim);
-        bx1 = Math.min(bx1, cxi + lim);
-        bz0 = Math.max(bz0, czi - lim);
-        bz1 = Math.min(bz1, czi + lim);
-        int gw = bx1 - bx0 + 1, gh = bz1 - bz0 + 1;
-        if (gw <= 2 || gh <= 2) return;
-        int need = gw * gh;
-        if (gCol.length < need) {
-            gCol = new int[need];
-            gH = new int[need];
-            gB = new int[need];
-            gD = new int[need];
+    /** Рамка вокруг верха столбца под курсором (в 3D). */
+    private void drawHoverOutline(DrawContext c) {
+        if (!hoverValid || !hoverKnown || dragging || TeleportFx.active()) return;
+        double y = hoverH + 1.02;
+        double[][] pts = {{hoverX, hoverZ}, {hoverX + 1, hoverZ}, {hoverX + 1, hoverZ + 1}, {hoverX, hoverZ + 1}};
+        double[] sx = new double[4], sy = new double[4];
+        for (int i = 0; i < 4; i++) {
+            project(pts[i][0], y, pts[i][1]);
+            if (pz <= 0.1) return;
+            sx[i] = psx;
+            sy[i] = psy;
         }
-        d.grid(bx0, bz0, gw, gh, gCol, gH, gB, gD);
-
-        Matrix3x2fStack m = c.getMatrices();
-        float z16 = (float) (zoom / 16);
-        // верхняя грань: s → +x, t → +z
-        float t00 = (float) (z16 * cosT), t01 = (float) (z16 * sinT * sinP);
-        float t10 = (float) (-z16 * sinT), t11 = (float) (z16 * cosT * sinP);
-        float wall11 = (float) (z16 * cosP);
-        boolean walls = cosP > 0.02;
-        // видимые стенки и их направление (чтобы текстура шла слева направо)
-        boolean zWall = walls && Math.abs(cosT) > 1e-3, xWall = walls && Math.abs(sinT) > 1e-3;
-        int nzOff = cosT > 0 ? 1 : -1, nxOff = sinT > 0 ? 1 : -1;
-        // стенка вдоль x (южная/северная)
-        double zwX = cosT > 0 ? 0 : 1, zwZ = cosT > 0 ? 1 : 0, zwDir = cosT > 0 ? 1 : -1;
-        float zw00 = (float) (z16 * zwDir * cosT), zw01 = (float) (z16 * zwDir * sinT * sinP);
-        // стенка вдоль z (восточная/западная)
-        double xwX = sinT > 0 ? 1 : 0, xwZ = sinT > 0 ? 1 : 0, xwDir = sinT > 0 ? -1 : 1;
-        float xw00 = (float) (z16 * -xwDir * sinT), xw01 = (float) (z16 * xwDir * cosT * sinP);
-
-        boolean zOuter = Math.abs(cosT) >= Math.abs(sinT);
-        int zs = cosT >= 0 ? 1 : gh - 2, ze = cosT >= 0 ? gh - 1 : 0, zStep = cosT >= 0 ? 1 : -1;
-        int xs = sinT >= 0 ? 1 : gw - 2, xe = sinT >= 0 ? gw - 1 : 0, xStep = sinT >= 0 ? 1 : -1;
-        int outerS = zOuter ? zs : xs, outerE = zOuter ? ze : xe, outerStep = zOuter ? zStep : xStep;
-        int innerS = zOuter ? xs : zs, innerE = zOuter ? xe : ze, innerStep = zOuter ? xStep : zStep;
-        double margin = zoom * 1.5;
-        int water = MapColor.WATER_BLUE.id;
-
-        for (int o = outerS; o != outerE; o += outerStep) {
-            for (int in = innerS; in != innerE; in += innerStep) {
-                int gx = zOuter ? in : o, gz = zOuter ? o : in;
-                int i = gz * gw + gx;
-                int id = gCol[i];
-                if (id == 0) continue;
-                int h = gH[i];
-                int bx = bx0 + gx, bz = bz0 + gz;
-                double top = h + 1;
-                project(bx + 0.5, top, bz + 0.5);
-                double csx = psx, csy = psy;
-                if (csx < mx0 - margin || csx > mx1 + margin || csy > my1 + margin) continue;
-                int dropZ = 0, dropX = 0;
-                if (zWall) {
-                    int j = i + nzOff * gw;
-                    if (gCol[j] != 0 && gH[j] < h) dropZ = h - gH[j];
-                }
-                if (xWall) {
-                    int j = i + nxOff;
-                    if (gCol[j] != 0 && gH[j] < h) dropX = h - gH[j];
-                }
-                double drop = Math.max(dropZ, dropX) * zoom * cosP;
-                if (csy + drop < my0 - margin) continue;
-
-                int depth = gD[i];
-                int mapCol = MapData.shade(id, h, h, depth);
-                BlockFaces f = BlockFaces.get(gB[i]);
-                float wl = id == water ? depthShade(depth) : 1f;
-
-                if (dropZ > 0) {
-                    wall(c, m, f, d, bx, bz, mapCol, 0.8f, zw00, zw01, wall11, bx + zwX, bz + zwZ, top, dropZ);
-                }
-                if (dropX > 0) {
-                    wall(c, m, f, d, bx, bz, mapCol, 0.62f, xw00, xw01, wall11, bx + xwX, bz + xwZ, top, dropX);
-                }
-                project(bx, top, bz);
-                m.pushMatrix();
-                tmp.set(t00, t01, t10, t11, (float) psx, (float) psy);
-                m.mul(tmp);
-                if (f == null || f.top == null) {
-                    c.fill(0, 0, 16, 16, mapCol);
-                } else {
-                    if (f.needsBase) c.fill(0, 0, 16, 16, id == water ? mapCol : MapData.scale(mapCol & 0xFFFFFF, 0.85f));
-                    c.drawSpriteStretched(RenderPipelines.GUI_TEXTURED, f.top, 0, 0, 16, 16,
-                            faceColor(d, f, f.tintTop, bx, bz, wl));
-                }
-                m.popMatrix();
-            }
+        for (int i = 0; i < 4; i++) {
+            int j = (i + 1) % 4;
+            Shapes.line(c, sx[i], sy[i], sx[j], sy[j], 1.6, 0xC0000000);
+        }
+        for (int i = 0; i < 4; i++) {
+            int j = (i + 1) % 4;
+            Shapes.line(c, sx[i], sy[i], sx[j], sy[j], 0.8, 0xFFFFFFFF);
         }
     }
 
-    /** Стенка столбца: до WALL_TEX блоков текстурой, остальное — заливкой. */
-    private void wall(DrawContext c, Matrix3x2fStack m, BlockFaces f, MapData d, int bx, int bz, int mapCol, float light,
-                      float m00, float m01, float m11, double wx, double wz, double top, int blocks) {
-        Sprite sp = f != null ? f.side : null;
-        int tex = sp == null ? 0 : Math.min(blocks, WALL_TEX);
-        int col = sp != null ? faceColor(d, f, f.tintSide, bx, bz, light) : 0;
-        for (int k = 0; k < tex; k++) {
-            project(wx, top - k, wz);
-            m.pushMatrix();
-            tmp.set(m00, m01, 0f, m11, (float) psx, (float) psy);
-            m.mul(tmp);
-            if (f.needsBase) c.fill(0, 0, 16, 16, mul(mapCol, light * 0.85f));
-            c.drawSpriteStretched(RenderPipelines.GUI_TEXTURED, sp, 0, 0, 16, 16, col);
-            m.popMatrix();
-        }
-        int rest = blocks - tex;
-        if (rest <= 0) return;
-        project(wx, top - tex, wz);
-        m.pushMatrix();
-        tmp.set(m00, m01, 0f, m11 * rest, (float) psx, (float) psy);
-        m.mul(tmp);
-        c.fill(0, 0, 16, 16, mul(mapCol, light * 0.8f));
-        m.popMatrix();
-    }
 
     private double pointHeight(MapData d, Waypoint w) {
         if (w.surface && d != null && d.colorId(w.x, w.z) != 0) return d.height(w.x, w.z) + 1;
@@ -527,7 +468,9 @@ public class MapScreen extends Screen {
             project(w.x + 0.5, pointHeight(d, w), w.z + 0.5);
             int sx = (int) Math.round(psx), sy = (int) Math.round(psy);
             boolean sel = w.id.equals(selectedId);
-            if (sx >= mx0 + 4 && sx < mx1 - 4 && sy >= my0 + 4 && sy < my1 - 4) {
+            // позади камеры или дальше прорисовки 3D — значок у края, по направлению на земле
+            boolean behind = persp && (pz <= 0.5 || Math.hypot(w.x + 0.5 - cx, w.z + 0.5 - cz) > t3.maxDist);
+            if (!behind && sx >= mx0 + 4 && sx < mx1 - 4 && sy >= my0 + 4 && sy < my1 - 4) {
                 int top = marker(c, w, sx, sy, big, sel);
                 hits.add(new Hit(w, sx, (sy + top) / 2, false));
                 if (Math.abs(mouseX - sx) <= 8 && mouseY >= top && mouseY <= sy) {
@@ -540,6 +483,12 @@ public class MapScreen extends Screen {
             }
             // точка за краем — значок у края карты в её стороне
             double dx = psx - ocx, dy = psy - ocy;
+            if (behind) {
+                // позади камеры — направление по земле относительно центра карты
+                double rx = w.x + 0.5 - cx, rz = w.z + 0.5 - cz;
+                dx = rx * cosT - rz * sinT;
+                dy = rx * sinT + rz * cosT;
+            }
             if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) continue;
             double t = Math.min(dx != 0 ? ((dx > 0 ? ex1 : ex0) - ocx) / dx : Double.MAX_VALUE,
                     dy != 0 ? ((dy > 0 ? ey1 : ey0) - ocy) / dy : Double.MAX_VALUE);
@@ -565,16 +514,8 @@ public class MapScreen extends Screen {
 
     private void edgeBadge(DrawContext c, Waypoint w, int ex, int ey, double angle, boolean sel) {
         int col = 0xFF000000 | w.color;
-        Matrix3x2fStack m = c.getMatrices();
-        // стрелка наружу
-        m.pushMatrix();
-        m.translate(ex, ey);
-        m.rotate((float) angle);
-        c.fill(-1, -12, 1, -11, 0xFF000000);
-        c.fill(-2, -11, 2, -10, sel ? 0xFFFFFFFF : col);
-        c.fill(-3, -10, 3, -9, sel ? 0xFFFFFFFF : col);
-        c.fill(-4, -9, 4, -8, 0xFF000000);
-        m.popMatrix();
+        // стрелка наружу — в сторону точки
+        Shapes.pointer(c, ex, ey, angle, 14.5, 6, 4.5, sel ? 0xFFFFFFFF : col, 0xFF000000);
         c.fill(ex - 7, ey - 7, ex + 7, ey + 7, 0xFF000000);
         c.fill(ex - 6, ey - 6, ex + 6, ey + 6, sel ? 0xFFFFFFFF : col);
         c.fill(ex - 5, ey - 5, ex + 5, ey + 5, 0xF0181818);
@@ -604,40 +545,41 @@ public class MapScreen extends Screen {
         return e != null ? e.getSkinTextures() : DefaultSkinHelper.getSkinTextures(id);
     }
 
-    /** Экранный угол направления взгляда (0 — вверх, по часовой). */
-    private double screenAngle(float mcYaw) {
+    /** Экранный угол направления взгляда игрока в точке (x, y, z): 0 — вверх, по часовой. */
+    private double screenAngle(double x, double y, double z, float mcYaw) {
         double fx = -Math.sin(Math.toRadians(mcYaw)), fz = Math.cos(Math.toRadians(mcYaw));
-        double du = fx * cosT - fz * sinT, dv = (fx * sinT + fz * cosT) * sinP;
-        return Math.atan2(du, -dv);
+        project(x, y, z);
+        double ax = psx, ay = psy;
+        project(x + fx, y, z + fz);
+        double dx = psx - ax, dy = psy - ay;
+        if (dx * dx + dy * dy < 1e-8) {
+            double du = fx * cosT - fz * sinT, dv = (fx * sinT + fz * cosT) * sinP;
+            return Math.atan2(du, -dv);
+        }
+        return Math.atan2(dx, -dy);
     }
 
-    private static final String[] ARROW = {
-            "....k....",
-            "...kwk...",
-            "..kwwwk..",
-            ".kwwwwwk.",
-            "kwwwkwwwk",
-            "kwwk.kwwk",
-            "kkk...kkk"};
+    /** Расстояние от центра квадрата (полусторона h) до его края в направлении angle. */
+    private static double squareReach(double h, double angle) {
+        return h / Math.max(Math.abs(Math.sin(angle)), Math.abs(Math.cos(angle)));
+    }
 
-    /** Пиксельная стрелка-указатель вокруг головы, повёрнутая по взгляду. */
-    private void arrow(DrawContext c, int sx, int sy, double angle, int size, int fill) {
-        int ps = size >= 14 ? 2 : 1;
-        Matrix3x2fStack m = c.getMatrices();
-        m.pushMatrix();
-        m.translate(sx, sy);
-        m.rotate((float) angle);
-        int ox = -ARROW[0].length() * ps / 2, oy = -size / 2 - 1 - ARROW.length * ps + ps;
-        for (int r = 0; r < ARROW.length; r++) {
-            String row = ARROW[r];
-            for (int col = 0; col < row.length(); col++) {
-                char ch = row.charAt(col);
-                if (ch == '.') continue;
-                int x = ox + col * ps, y = oy + r * ps;
-                c.fill(x, y, x + ps, y + ps, ch == 'k' ? 0xFF000000 : fill);
-            }
+    /**
+     * Метка игрока: голова в рамке и стрелка-«навигатор» снаружи рамки в сторону взгляда.
+     * У себя — ещё полупрозрачный конус обзора.
+     */
+    private void playerMarker(DrawContext c, SkinTextures skin, int sx, int sy, double angle, int size, boolean self) {
+        double reach = squareReach(size / 2.0 + 2, angle);
+        if (self) {
+            double r = size * 2.8, half = Math.toRadians(32);
+            Shapes.tri(c, sx, sy,
+                    sx + Math.sin(angle - half) * r, sy - Math.cos(angle - half) * r,
+                    sx + Math.sin(angle + half) * r, sy - Math.cos(angle + half) * r, 0x2E9FD4FF);
         }
-        m.popMatrix();
+        double tipLen = size >= 14 ? 7.5 : 6;
+        Shapes.pointer(c, sx, sy, angle, reach + tipLen, tipLen + 3, size >= 14 ? 5.5 : 4.5,
+                self ? 0xFFFFFFFF : 0xFFC8C8C8, 0xFF101010);
+        head(c, skin, sx, sy, size, self ? 0xFFFFFFFF : 0xFF000000);
     }
 
     private void drawPlayers(DrawContext c, int mouseX, int mouseY) {
@@ -653,12 +595,13 @@ public class MapScreen extends Screen {
                 continue;
             }
             if (id.equals(self)) continue;
+            double ang = screenAngle(r.x, r.y, r.z, r.yaw);
             project(r.x, r.y, r.z);
+            if (persp && pz <= 0.5) continue;
             int sx = (int) Math.round(psx), sy = (int) Math.round(psy);
             if (sx < mx0 - size || sx > mx1 + size || sy < my0 - size || sy > my1 + size) continue;
             int s2 = size - 2;
-            arrow(c, sx, sy, screenAngle(r.yaw), s2, 0xFFC8C8C8);
-            head(c, skin(id), sx, sy, s2, 0xFF000000);
+            playerMarker(c, skin(id), sx, sy, ang, s2, false);
             if (Math.abs(mouseX - sx) <= s2 / 2 && Math.abs(mouseY - sy) <= s2 / 2) {
                 hoverName = r.name;
                 hnx = sx;
@@ -668,15 +611,22 @@ public class MapScreen extends Screen {
             }
         }
         if (client != null && client.player != null) {
-            project(client.player.getX(), client.player.getY(), client.player.getZ());
+            double x = client.player.getX(), y = client.player.getY(), z = client.player.getZ();
+            double ang = screenAngle(x, y, z, client.player.getYaw());
+            project(x, y, z);
             int sx = (int) Math.round(psx), sy = (int) Math.round(psy);
-            sx = Math.max(mx0 + 10, Math.min(mx1 - 10, sx));
-            sy = Math.max(my0 + 10, Math.min(my1 - 10, sy));
-            arrow(c, sx, sy, screenAngle(client.player.getYaw()), size, 0xFFFFFFFF);
-            head(c, skin(client.player.getUuid()), sx, sy, size, 0xFFFFFFFF);
+            if (persp && pz <= 0.5) {
+                double rx = x - cx, rz = z - cz;
+                sx = (int) Math.round(mcx() + (rx * cosT - rz * sinT) * 1e4);
+                sy = (int) Math.round(mcy() + (rx * sinT + rz * cosT) * 1e4);
+            }
+            sx = Math.max(mx0 + 14, Math.min(mx1 - 14, sx));
+            sy = Math.max(my0 + 14, Math.min(my1 - 14, sy));
+            playerMarker(c, skin(client.player.getUuid()), sx, sy, ang, size, true);
         }
         if (hoverName != null) label(c, hoverName, hnx, hny, 0xFFFFFFFF);
     }
+
 
     private static void head(DrawContext c, SkinTextures skin, int sx, int sy, int size, int border) {
         int x = sx - size / 2, y = sy - size / 2;
@@ -689,7 +639,17 @@ public class MapScreen extends Screen {
         hoverValid = inMap(mouseX, mouseY);
         hoverKnown = false;
         if (!hoverValid) return;
-        if (d != null && detail() && cosP > 0) {
+        if (d != null && persp) {
+            int[] pk = t3.pickAt(mouseX - mx0, mouseY - my0);
+            if (pk != null) {
+                hoverX = pk[0];
+                hoverZ = pk[1];
+                hoverH = pk[2];
+                hoverKnown = true;
+                return;
+            }
+        }
+        if (d != null && detail() && cosP > 0 && !persp) {
             int hi = (int) Math.ceil(refY + 80), lo = (int) Math.floor(refY - 80);
             for (int y = hi; y >= lo; y--) {
                 unprojectRel(mouseX, mouseY, y);
@@ -720,40 +680,40 @@ public class MapScreen extends Screen {
                 : PixelMapClient.dimensionLabel();
         String z = zoom >= 1 ? "×" + (zoom == Math.floor(zoom) ? String.valueOf((int) zoom) : String.format("%.1f", zoom))
                 : "1:" + Math.round(1 / zoom);
-        String line = s + "   ·   " + z + (detail() && pitchDeg() < 89.5 ? "  3D" : "");
+        String line = s + "   ·   " + z + (persp ? "   ·   3D" : "");
         int w = textRenderer.getWidth(line) + 12;
         Pixel.panel(c, 6, 6, w, 18, THEME, 0.92f);
         c.drawText(textRenderer, line, 12, 11, 0xFFFFFFFF, true);
     }
 
-    /** Компас в углу карты: показывает, где север; клик — вернуть поворот и наклон. */
+    /** Компас в углу карты: круглый, стрелка показывает север; клик — вернуть поворот и наклон. */
     private void drawCompass(DrawContext c, int mouseX, int mouseY) {
-        int size = 34;
-        compX = mx1 - size - 6;
+        compX = mx1 - COMP - 6;
         compY = my0 + 6;
-        boolean hv = mouseX >= compX && mouseX < compX + size && mouseY >= compY && mouseY < compY + size;
-        Pixel.panel(c, compX, compY, size, size, THEME, 0.92f);
-        if (hv) c.fill(compX + 2, compY + 2, compX + size - 2, compY + size - 2, 0x22FFFFFF);
-        int ccx = compX + size / 2, ccy = compY + size / 2;
-        Matrix3x2fStack m = c.getMatrices();
-        m.pushMatrix();
-        m.translate(ccx, ccy);
-        m.rotate((float) yaw);
-        c.fill(-1, -10, 1, 0, 0xFFFF4B4B);
-        c.fill(-2, -8, 2, -1, 0xFFFF4B4B);
-        c.fill(-1, 0, 1, 10, 0xFFD0D0D0);
-        c.fill(-2, 1, 2, 8, 0xFFD0D0D0);
-        m.popMatrix();
-        c.fill(ccx - 1, ccy - 1, ccx + 1, ccy + 1, 0xFF000000);
-        String[] names = {"С", "В", "Ю", "З"};
-        for (int i = 0; i < 4; i++) {
+        double r = COMP / 2.0;
+        double ccx = compX + r, ccy = compY + r;
+        double dxm = mouseX - ccx, dym = mouseY - ccy;
+        boolean hv = dxm * dxm + dym * dym <= r * r;
+        Shapes.disc(c, ccx, ccy + 1.5, r, 0x70000000);
+        Shapes.disc(c, ccx, ccy, r, 0xFF050608);
+        Shapes.disc(c, ccx, ccy, r - 1, hv ? 0xFF3FA9FF : 0xFF2B4F73);
+        Shapes.disc(c, ccx, ccy, r - 2.5, hv ? 0xFF1C232D : 0xFF14181E);
+        double nx = Math.sin(yaw), ny = -Math.cos(yaw), qx = -ny, qy = nx;
+        // риски на востоке, юге и западе
+        for (int i = 1; i < 4; i++) {
             double a = yaw + i * Math.PI / 2;
-            int lx = (int) Math.round(ccx + Math.sin(a) * 12), ly = (int) Math.round(ccy - Math.cos(a) * 12);
-            if (i == 0) {
-                int tw = textRenderer.getWidth(names[i]);
-                c.drawText(textRenderer, names[i], lx - tw / 2 + 1, ly - 3, 0xFFFF6B6B, true);
-            }
+            Shapes.disc(c, ccx + Math.sin(a) * (r - 6), ccy - Math.cos(a) * (r - 6), 1.1, 0xFF6A7380);
         }
+        // стрелка: красная половина — север, светлая — юг
+        double len = r - 10, w = 3.4;
+        Shapes.tri(c, ccx + nx * len, ccy + ny * len, ccx + qx * w, ccy + qy * w, ccx - qx * w, ccy - qy * w, 0xFFFF4B4B);
+        Shapes.tri(c, ccx - nx * len, ccy - ny * len, ccx - qx * w, ccy - qy * w, ccx + qx * w, ccy + qy * w, 0xFFD8DCE2);
+        Shapes.disc(c, ccx, ccy, 1.8, 0xFF050608);
+        // буква «С» над остриём
+        String n = "С";
+        int tw = textRenderer.getWidth(n);
+        double lx = ccx + nx * (r - 5.5), ly = ccy + ny * (r - 5.5);
+        c.drawText(textRenderer, n, (int) Math.round(lx - tw / 2.0), (int) Math.round(ly - 3.5), 0xFFFF6B6B, true);
     }
 
     private void drawHint(DrawContext c) {
@@ -963,6 +923,7 @@ public class MapScreen extends Screen {
 
     private void zoomAt(double mouseX, double mouseY, double factor) {
         flying = false;
+        lastZoomAt = System.currentTimeMillis();
         unprojectRel(mouseX, mouseY, refY);
         double wx = cx + ux, wz = cz + uz;
         double nz = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * factor));
@@ -1049,7 +1010,7 @@ public class MapScreen extends Screen {
             }
             return true;
         }
-        if (b == 0 && mx >= compX && mx < compX + 34 && my >= compY && my < compY + 34) {
+        if (b == 0 && mx >= compX && mx < compX + COMP && my >= compY && my < compY + COMP) {
             Pixel.sound("minecraft:ui.button.click", 1f);
             resetView();
             return true;
@@ -1094,9 +1055,23 @@ public class MapScreen extends Screen {
     @Override
     public boolean mouseDragged(Click click, double dx, double dy) {
         if (dragging && click.button() == 0) {
+            if (persp) {
+                // точка земли под курсором остаётся под курсором
+                double ry = Double.isNaN(refY) ? 64 : refY;
+                double[] a = new double[2], b = new double[2];
+                boolean okA = t3.unproject(click.x() - dx - mcx(), click.y() - dy - mcy(), ry, a);
+                boolean okB = t3.unproject(click.x() - mcx(), click.y() - mcy(), ry, b);
+                if (okA && okB) {
+                    cx += a[0] - b[0];
+                    cz += a[1] - b[1];
+                    updateTrig();
+                    return true;
+                }
+            }
             double du = dx / zoom, dv = dy / (zoom * sinP);
             cx -= du * cosT + dv * sinT;
             cz -= -du * sinT + dv * cosT;
+            updateTrig();
             return true;
         }
         if (rdrag && click.button() == 1) {

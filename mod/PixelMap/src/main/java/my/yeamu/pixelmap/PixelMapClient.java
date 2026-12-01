@@ -323,6 +323,7 @@ public class PixelMapClient implements ClientModInitializer {
         serverDir = mc.runDirectory.toPath().resolve("pixelmap").resolve(sanitize(server));
         Pins.load(serverDir);
         BlockFaces.clear();
+        Terrain3D.clearTextures();
         Path dir = serverDir.resolve(sanitize(name));
         data = new MapData(dir, name);
         requested.clear();
